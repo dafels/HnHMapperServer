@@ -147,7 +147,7 @@ public class TenantMembershipService : ITenantMembershipService
         var alreadyMember = await _db.TenantUsers
             .IgnoreQueryFilters()
             .Include(tu => tu.Permissions)
-            .FirstOrDefaultAsync(tu => tu.TenantId == validation.TenantId && tu.UserId == userId && tu.JoinedAt != default, cancellationToken);
+            .FirstOrDefaultAsync(tu => tu.TenantId == validation.TenantId && tu.UserId == userId && tu.JoinedAt != DateTime.MinValue, cancellationToken);
         if (alreadyMember != null)
         {
             await SetActiveTenantAsync(userId, validation.TenantId, cancellationToken);

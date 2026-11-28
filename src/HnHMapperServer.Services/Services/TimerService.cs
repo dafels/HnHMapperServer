@@ -59,9 +59,22 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task<TimerDto?> GetByIdAsync(int id)
     {
-        var entity = await _db.Timers.FindAsync(id);
+        var entity = await FindForCurrentTenantAsync(id);
         return entity == null ? null : MapToDto(entity);
     }
+
+    // Tenant isolation is explicit (no global query filter): a null tenant matches no rows.
+    // Replaces DbSet.FindAsync, whose internal query cannot be precompiled for the Native AOT API.
+    private Task<TimerEntity?> FindForCurrentTenantAsync(int id)
+    {
+        var tenantId = _db.CurrentTenantId;
+        return _db.Timers.FirstOrDefaultAsync(t => t.TenantId == tenantId && t.Id == id);
+    }
+
+    // Background paths (TimerCheckService, no request): the id comes from a tenant-scoped query the caller just
+    // ran on this context, so the lookup is by primary key and returns that tracked entity - what FindAsync did.
+    private Task<TimerEntity?> FindTrackedOrByKeyAsync(int id)
+        => _db.Timers.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == id);
 
     /// <summary>
     /// Get timers for a specific tenant.
@@ -71,14 +84,9 @@ public class TimerService : ITimerService
         bool includeCompleted = false,
         int limit = 100)
     {
-        var query = _db.Timers.Where(t => t.TenantId == tenantId);
-
-        if (!includeCompleted)
-        {
-            query = query.Where(t => !t.IsCompleted);
-        }
-
-        var entities = await query
+        var entities = await _db.Timers
+            .Where(t => t.TenantId == tenantId)
+            .Where(t => includeCompleted || !t.IsCompleted)
             .OrderBy(t => t.ReadyAt)
             .Take(limit)
             .ToListAsync();
@@ -94,14 +102,10 @@ public class TimerService : ITimerService
         bool includeCompleted = false,
         int limit = 100)
     {
-        var query = _db.Timers.Where(t => t.UserId == userId);
-
-        if (!includeCompleted)
-        {
-            query = query.Where(t => !t.IsCompleted);
-        }
-
-        var entities = await query
+        var tenantId = _db.CurrentTenantId;
+        var entities = await _db.Timers
+            .Where(t => t.TenantId == tenantId && t.UserId == userId)
+            .Where(t => includeCompleted || !t.IsCompleted)
             .OrderBy(t => t.ReadyAt)
             .Take(limit)
             .ToListAsync();
@@ -114,8 +118,9 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task<List<TimerDto>> GetMarkerTimersAsync(int markerId)
     {
+        var tenantId = _db.CurrentTenantId;
         var entities = await _db.Timers
-            .Where(t => t.MarkerId == markerId && !t.IsCompleted)
+            .Where(t => t.TenantId == tenantId && t.MarkerId == markerId && !t.IsCompleted)
             .OrderBy(t => t.ReadyAt)
             .ToListAsync();
 
@@ -127,8 +132,9 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task<List<TimerDto>> GetCustomMarkerTimersAsync(int customMarkerId)
     {
+        var tenantId = _db.CurrentTenantId;
         var entities = await _db.Timers
-            .Where(t => t.CustomMarkerId == customMarkerId && !t.IsCompleted)
+            .Where(t => t.TenantId == tenantId && t.CustomMarkerId == customMarkerId && !t.IsCompleted)
             .OrderBy(t => t.ReadyAt)
             .ToListAsync();
 
@@ -140,41 +146,34 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task<List<TimerDto>> QueryAsync(TimerQuery query)
     {
-        var dbQuery = _db.Timers.AsQueryable();
+        var tenantId = _db.CurrentTenantId;
+        var filterTenantId = query.TenantId;
+        var userId = query.UserId;
+        var type = query.Type;
+        var markerId = query.MarkerId;
+        var customMarkerId = query.CustomMarkerId;
+        // Nullable flags as HasValue + value: the query precompiler does not lift bool to bool? like C# does.
+        var hasIsCompleted = query.IsCompleted.HasValue;
+        var isCompleted = query.IsCompleted.GetValueOrDefault();
+        var hasIsReady = query.IsReady.HasValue;
+        var isReady = query.IsReady.GetValueOrDefault();
+        var now = DateTime.UtcNow;
+        var offset = query.Offset;
+        var limit = query.Limit;
 
-        // Apply filters
-        if (query.TenantId != null)
-            dbQuery = dbQuery.Where(t => t.TenantId == query.TenantId);
-
-        if (query.UserId != null)
-            dbQuery = dbQuery.Where(t => t.UserId == query.UserId);
-
-        if (query.Type != null)
-            dbQuery = dbQuery.Where(t => t.Type == query.Type);
-
-        if (query.MarkerId != null)
-            dbQuery = dbQuery.Where(t => t.MarkerId == query.MarkerId);
-
-        if (query.CustomMarkerId != null)
-            dbQuery = dbQuery.Where(t => t.CustomMarkerId == query.CustomMarkerId);
-
-        if (query.IsCompleted != null)
-            dbQuery = dbQuery.Where(t => t.IsCompleted == query.IsCompleted.Value);
-
-        if (query.IsReady != null)
-        {
-            var now = DateTime.UtcNow;
-            if (query.IsReady.Value)
-                dbQuery = dbQuery.Where(t => t.ReadyAt <= now);
-            else
-                dbQuery = dbQuery.Where(t => t.ReadyAt > now);
-        }
-
-        // Execute query with pagination
-        var entities = await dbQuery
+        // One static query (optional filters as "argument == null || ..."), so it can be precompiled.
+        var entities = await _db.Timers
+            .Where(t => t.TenantId == tenantId)
+            .Where(t => filterTenantId == null || t.TenantId == filterTenantId)
+            .Where(t => userId == null || t.UserId == userId)
+            .Where(t => type == null || t.Type == type)
+            .Where(t => markerId == null || t.MarkerId == markerId)
+            .Where(t => customMarkerId == null || t.CustomMarkerId == customMarkerId)
+            .Where(t => !hasIsCompleted || t.IsCompleted == isCompleted)
+            .Where(t => !hasIsReady || (isReady ? t.ReadyAt <= now : t.ReadyAt > now))
             .OrderBy(t => t.ReadyAt)
-            .Skip(query.Offset)
-            .Take(query.Limit)
+            .Skip(offset)
+            .Take(limit)
             .ToListAsync();
 
         return entities.Select(MapToDto).ToList();
@@ -185,7 +184,7 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task<TimerDto?> UpdateAsync(int id, UpdateTimerDto dto, string userId)
     {
-        var entity = await _db.Timers.FindAsync(id);
+        var entity = await FindForCurrentTenantAsync(id);
         if (entity == null)
             return null;
 
@@ -222,7 +221,7 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task<bool> DeleteAsync(int id, string userId)
     {
-        var entity = await _db.Timers.FindAsync(id);
+        var entity = await FindForCurrentTenantAsync(id);
         if (entity == null)
             return false;
 
@@ -245,7 +244,7 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task<bool> CompleteAsync(int id, string userId)
     {
-        var entity = await _db.Timers.FindAsync(id);
+        var entity = await FindForCurrentTenantAsync(id);
         if (entity == null)
             return false;
 
@@ -288,10 +287,11 @@ public class TimerService : ITimerService
         // Get timers that are:
         // - Not completed
         // - Either expired or nearing expiry (within pre-warning time)
+        var cutoff = now.AddMinutes(5); // Include timers within 5 minutes of expiry
         var timers = await _db.Timers
-            .IgnoreQueryFilters() // Required for background service (no HttpContext)
+            .IgnoreQueryFilters() // Background service (no HttpContext): explicit tenant
             .Where(t => t.TenantId == tenantId && !t.IsCompleted)
-            .Where(t => t.ReadyAt <= now.AddMinutes(5)) // Include timers within 5 minutes of expiry
+            .Where(t => t.ReadyAt <= cutoff)
             .ToListAsync();
 
         return timers;
@@ -302,7 +302,7 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task MarkNotificationSentAsync(int id)
     {
-        var entity = await _db.Timers.FindAsync(id);
+        var entity = await FindTrackedOrByKeyAsync(id);
         if (entity != null)
         {
             entity.NotificationSent = true;
@@ -331,7 +331,7 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task MarkPreExpiryWarningSentAsync(int id)
     {
-        var entity = await _db.Timers.FindAsync(id);
+        var entity = await FindTrackedOrByKeyAsync(id);
         if (entity != null)
         {
             entity.PreExpiryWarningSent = true;
@@ -358,8 +358,9 @@ public class TimerService : ITimerService
     /// </summary>
     public async Task<List<TimerHistoryDto>> GetMarkerHistoryAsync(int markerId)
     {
+        var tenantId = _db.CurrentTenantId;
         var entities = await _db.TimerHistory
-            .Where(h => h.MarkerId == markerId)
+            .Where(h => h.TenantId == tenantId && h.MarkerId == markerId)
             .OrderByDescending(h => h.CompletedAt)
             .ToListAsync();
 

@@ -9,7 +9,10 @@ namespace HnHMapperServer.Tests;
 /// </summary>
 public class LenientJsonTests
 {
-    private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true, TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver() };
+
+    private static readonly System.Text.Json.Serialization.Metadata.JsonTypeInfo<List<Dictionary<string, object>>> MarkersInfo =
+        (System.Text.Json.Serialization.Metadata.JsonTypeInfo<List<Dictionary<string, object>>>)Options.GetTypeInfo(typeof(List<Dictionary<string, object>>));
 
     private static List<Dictionary<string, object>>? Parse(string json) =>
         JsonSerializer.Deserialize<List<Dictionary<string, object>>>(json, Options);
@@ -180,7 +183,7 @@ public class LenientJsonTests
         AppDomain.CurrentDomain.FirstChanceException += handler;
         try
         {
-            markers = LenientJson.Deserialize<List<Dictionary<string, object>>>(HurricanePayload, Options, out repaired);
+            markers = LenientJson.Deserialize(HurricanePayload, MarkersInfo, out repaired);
         }
         finally
         {
@@ -198,7 +201,7 @@ public class LenientJsonTests
     {
         const string payload = "[{\"name\":\"A\",\"gridID\":\"42\",\"x\":1,\"y\":2,\"ready\":true,\"id\":null}]";
 
-        var lenient = LenientJson.Deserialize<List<Dictionary<string, object>>>(payload, Options, out var repaired);
+        var lenient = LenientJson.Deserialize(payload, MarkersInfo, out var repaired);
         var strict = Parse(payload);
 
         Assert.False(repaired);
@@ -212,6 +215,6 @@ public class LenientJsonTests
     {
         // Keeps the endpoints' 400 path
         Assert.ThrowsAny<JsonException>(() =>
-            LenientJson.Deserialize<List<Dictionary<string, object>>>("[{{\"x\":1}", Options, out _));
+            LenientJson.Deserialize("[{{\"x\":1}", MarkersInfo, out _));
     }
 }

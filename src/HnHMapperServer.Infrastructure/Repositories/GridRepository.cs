@@ -16,20 +16,13 @@ public class GridRepository : IGridRepository
         _tenantContext = tenantContext;
     }
 
+    // Tenant isolation is explicit (no global query filter): a null tenant matches no rows.
     public async Task<GridData?> GetGridAsync(string gridId)
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Grids.AsNoTracking();
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(g => g.TenantId == currentTenantId);
-        }
-
-        var entity = await query.FirstOrDefaultAsync(g => g.Id == gridId);
+        var entity = await _context.Grids.AsNoTracking()
+            .FirstOrDefaultAsync(g => g.TenantId == currentTenantId && g.Id == gridId);
         return entity == null ? null : MapToDomain(entity);
     }
 
@@ -47,7 +40,7 @@ public class GridRepository : IGridRepository
                 // The PRIMARY KEY is (Id, TenantId), so each tenant can have their own copy
                 var currentTenantId = _tenantContext.GetRequiredTenantId();
 
-                // Check if grid exists for current tenant (uses global query filter automatically)
+                // Check if grid exists for current tenant
                 var existing = await _context.Grids
                     .FirstOrDefaultAsync(g => g.Id == gridData.Id && g.TenantId == currentTenantId);
 
@@ -86,18 +79,9 @@ public class GridRepository : IGridRepository
 
     public async Task DeleteGridAsync(string gridId)
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Grids.AsQueryable();
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(g => g.TenantId == currentTenantId);
-        }
-
-        var grid = await query.FirstOrDefaultAsync(g => g.Id == gridId);
+        var grid = await _context.Grids.FirstOrDefaultAsync(g => g.TenantId == currentTenantId && g.Id == gridId);
         if (grid != null)
         {
             _context.Grids.Remove(grid);
@@ -107,73 +91,45 @@ public class GridRepository : IGridRepository
 
     public async Task<List<GridData>> GetAllGridsAsync()
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Grids.AsNoTracking();
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(g => g.TenantId == currentTenantId);
-        }
-
-        var entities = await query.ToListAsync();
+        var entities = await _context.Grids.AsNoTracking()
+            .Where(g => g.TenantId == currentTenantId)
+            .ToListAsync();
         return entities.Select(MapToDomain).ToList();
     }
 
     public async Task<List<GridData>> GetGridsByMapAsync(int mapId)
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Grids.AsNoTracking().Where(g => g.Map == mapId);
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(g => g.TenantId == currentTenantId);
-        }
-
-        var entities = await query.ToListAsync();
+        var entities = await _context.Grids.AsNoTracking()
+            .Where(g => g.TenantId == currentTenantId && g.Map == mapId)
+            .ToListAsync();
         return entities.Select(MapToDomain).ToList();
     }
 
     public async Task<List<GridData>> GetGridsByMapInAreaAsync(int mapId, int minX, int minY, int maxX, int maxY)
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
         // Range predicate rides IX_Grids_Map_CoordX_CoordY; bounds are inclusive.
-        var query = _context.Grids.AsNoTracking()
-            .Where(g => g.Map == mapId
+        var entities = await _context.Grids.AsNoTracking()
+            .Where(g => g.TenantId == currentTenantId
+                        && g.Map == mapId
                         && g.CoordX >= minX && g.CoordX <= maxX
-                        && g.CoordY >= minY && g.CoordY <= maxY);
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(g => g.TenantId == currentTenantId);
-        }
-
-        var entities = await query.ToListAsync();
+                        && g.CoordY >= minY && g.CoordY <= maxY)
+            .ToListAsync();
         return entities.Select(MapToDomain).ToList();
     }
 
     public async Task DeleteGridsByMapAsync(int mapId)
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Grids.Where(g => g.Map == mapId);
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(g => g.TenantId == currentTenantId);
-        }
-
-        var grids = await query.ToListAsync();
+        var grids = await _context.Grids
+            .Where(g => g.TenantId == currentTenantId && g.Map == mapId)
+            .ToListAsync();
 
         _context.Grids.RemoveRange(grids);
         await _context.SaveChangesAsync();
@@ -181,18 +137,9 @@ public class GridRepository : IGridRepository
 
     public async Task<bool> AnyGridsExistAsync()
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Grids.AsNoTracking();
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(g => g.TenantId == currentTenantId);
-        }
-
-        return await query.AnyAsync();
+        return await _context.Grids.AsNoTracking().AnyAsync(g => g.TenantId == currentTenantId);
     }
 
     private static GridData MapToDomain(GridDataEntity entity) => new GridData
@@ -221,8 +168,11 @@ public class GridRepository : IGridRepository
 
         // SQLite performs well with IN clauses up to ~500 items
         const int chunkSize = 500;
-        foreach (var chunk in idList.Chunk(chunkSize))
+        foreach (var chunkArray in idList.Chunk(chunkSize))
         {
+            // A List, not the array: Contains on an array binds to the span overload, which the query precompiler
+            // cannot translate.
+            List<string> chunk = [.. chunkArray];
             var existing = await _context.Grids
                 .IgnoreQueryFilters()
                 .AsNoTracking()

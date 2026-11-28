@@ -26,12 +26,13 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
     }
 
     /// <summary>
-    /// Gets the current tenant ID from HttpContext.Items
+    /// The tenant of the current request (<c>HttpContext.Items["TenantId"]</c>, set by TenantContextMiddleware), or
+    /// null outside a request. Tenant-scoped tables have NO global query filter (EF's compiled model, which the
+    /// Native AOT API needs, cannot carry one): every query on them states its tenant explicitly, usually
+    /// <c>.Where(x => x.TenantId == tenantId)</c> with this value or ITenantContextAccessor's. A null value
+    /// matches no rows, exactly as the old filter did. TenantIsolationSourceTests flags a query without one.
     /// </summary>
-    private string? GetCurrentTenantId()
-    {
-        return _httpContextAccessor?.HttpContext?.Items["TenantId"] as string;
-    }
+    public string? CurrentTenantId => _httpContextAccessor?.HttpContext?.Items["TenantId"] as string;
 
     /// <summary>
     /// Enables bypassing of tenant filters for superadmin operations
@@ -96,6 +97,13 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        // Read and write entities through their public properties, not the compiler's backing fields. Same values,
+        // but the Native AOT API's precompiled queries then need no [UnsafeAccessor]s - EF 10 generates broken ones
+        // for fields of generic base types (IdentityUser<string>: "Field not found" at run time) and for reading
+        // reference-type fields (declared without a ref return: BadImageFormatException). EF still falls back to
+        // the field wherever a property has no setter.
+        modelBuilder.UsePropertyAccessMode(PropertyAccessMode.PreferProperty);
 
         modelBuilder.Entity<GridDataEntity>(entity =>
         {
@@ -1098,62 +1106,9 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // Global query filters for automatic tenant isolation
-        // These filters automatically add "WHERE TenantId = {currentTenantId}" to all queries
-        // GetCurrentTenantId() is evaluated at query time (not model creation time)
-        // Can be bypassed using IgnoreQueryFilters() for superadmin operations
-        modelBuilder.Entity<MapInfoEntity>()
-            .HasQueryFilter(m => m.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<GridDataEntity>()
-            .HasQueryFilter(g => g.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<TileDataEntity>()
-            .HasQueryFilter(t => t.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<MarkerEntity>()
-            .HasQueryFilter(m => m.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<CustomMarkerEntity>()
-            .HasQueryFilter(c => c.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<FoodEntity>()
-            .HasQueryFilter(f => f.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<FoodVariantEntity>()
-            .HasQueryFilter(v => v.TenantId == GetCurrentTenantId());
-
-        // Panel items have no TenantId; they are only reachable through their
-        // (tenant-filtered) panel, which the service resolves first.
-        modelBuilder.Entity<FoodPanelEntity>()
-            .HasQueryFilter(p => p.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<RoadEntity>()
-            .HasQueryFilter(r => r.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<PingEntity>()
-            .HasQueryFilter(p => p.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<TokenEntity>()
-            .HasQueryFilter(t => t.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<ConfigEntity>()
-            .HasQueryFilter(c => c.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<NotificationEntity>()
-            .HasQueryFilter(n => n.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<TimerEntity>()
-            .HasQueryFilter(t => t.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<TimerHistoryEntity>()
-            .HasQueryFilter(t => t.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<OverlayDataEntity>()
-            .HasQueryFilter(o => o.TenantId == GetCurrentTenantId());
-
-        modelBuilder.Entity<OverlayOffsetEntity>()
-            .HasQueryFilter(o => o.TenantId == GetCurrentTenantId());
+        // No global query filters: tenant isolation is an explicit predicate in every query on a tenant-scoped
+        // table (see CurrentTenantId). EF's compiled model - required by the Native AOT API - cannot carry a
+        // query filter ("Compiled model can't be generated, because query filters are not supported", EF 10/11).
     }
 }
 

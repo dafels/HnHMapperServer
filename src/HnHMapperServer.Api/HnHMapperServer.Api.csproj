@@ -29,4 +29,9 @@
     <Content Update="Data\wiki-food-data.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Native AOT (docker/api.Dockerfile): generic instantiations EF builds through reflection at run time. -->
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <RdXmlFile Include="NativeAot.rd.xml" />
+  </ItemGroup>
+
 </Project>

@@ -62,31 +62,28 @@ public class AuditService : IAuditService
     /// </summary>
     public async Task<List<AuditEntry>> GetLogsAsync(AuditQuery query)
     {
-        var logsQuery = _db.AuditLogs.AsQueryable();
+        var tenantId = query.TenantId;
+        var userId = query.UserId;
+        var action = query.Action;
+        var entityType = query.EntityType;
+        // Timestamps are stored as round-trip ("O") UTC strings, which order like the instants they encode, so the
+        // range compares strings. (DateTime.Parse(l.Timestamp) cannot be translated to SQL: that filter threw.)
+        var hasSince = query.Since.HasValue;
+        var since = query.Since.GetValueOrDefault().ToUniversalTime().ToString("O");
+        var hasUntil = query.Until.HasValue;
+        var until = query.Until.GetValueOrDefault().ToUniversalTime().ToString("O");
+        var limit = query.Limit;
 
-        // Apply filters
-        if (query.TenantId != null)
-            logsQuery = logsQuery.Where(l => l.TenantId == query.TenantId);
-
-        if (query.UserId != null)
-            logsQuery = logsQuery.Where(l => l.UserId == query.UserId);
-
-        if (query.Action != null)
-            logsQuery = logsQuery.Where(l => l.Action == query.Action);
-
-        if (query.EntityType != null)
-            logsQuery = logsQuery.Where(l => l.EntityType == query.EntityType);
-
-        if (query.Since != null)
-            logsQuery = logsQuery.Where(l => DateTime.Parse(l.Timestamp) >= query.Since.Value);
-
-        if (query.Until != null)
-            logsQuery = logsQuery.Where(l => DateTime.Parse(l.Timestamp) <= query.Until.Value);
-
-        // Execute query with ordering and limit
-        var logs = await logsQuery
+        // One static query (optional filters as "off || condition"), so it can be precompiled.
+        var logs = await _db.AuditLogs
+            .Where(l => tenantId == null || l.TenantId == tenantId)
+            .Where(l => userId == null || l.UserId == userId)
+            .Where(l => action == null || l.Action == action)
+            .Where(l => entityType == null || l.EntityType == entityType)
+            .Where(l => !hasSince || string.Compare(l.Timestamp, since) >= 0)
+            .Where(l => !hasUntil || string.Compare(l.Timestamp, until) <= 0)
             .OrderByDescending(l => l.Timestamp)
-            .Take(query.Limit)
+            .Take(limit)
             .ToListAsync();
 
         // Map to DTOs

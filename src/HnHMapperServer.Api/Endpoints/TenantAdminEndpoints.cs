@@ -10,6 +10,7 @@ using HnHMapperServer.Services.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -168,7 +169,7 @@ public static class TenantAdminEndpoints
 
         // Query pending users (JoinedAt == default means pending)
         var pendingTenantUsers = await db.TenantUsers
-            .Where(tu => tu.TenantId == tenantId && tu.JoinedAt == default)
+            .Where(tu => tu.TenantId == tenantId && tu.JoinedAt == DateTime.MinValue)
             .ToListAsync();
 
         var pendingUserDtos = new List<object>();
@@ -185,13 +186,12 @@ public static class TenantAdminEndpoints
             // Use invitation UsedAt as RequestedAt if available, otherwise use minimum value
             var requestedAt = invitation?.UsedAt ?? DateTime.MinValue;
 
-            pendingUserDtos.Add(new
-            {
-                UserId = tenantUser.UserId,
-                Username = identityUser.UserName ?? string.Empty,
-                RequestedAt = requestedAt,
-                InvitationCode = invitation?.InviteCode
-            });
+            pendingUserDtos.Add(new GetPendingUsersResponse(
+                UserId: tenantUser.UserId,
+                Username: identityUser.UserName ?? string.Empty,
+                RequestedAt: requestedAt,
+                InvitationCode: invitation?.InviteCode
+            ));
         }
 
         return Results.Ok(pendingUserDtos);
@@ -238,18 +238,18 @@ public static class TenantAdminEndpoints
         {
             if (!validPermissions.Contains(permission))
             {
-                return Results.BadRequest(new { error = $"Invalid permission: {permission}" });
+                return Results.BadRequest(new FoodUploadResponse( error: $"Invalid permission: {permission}" ));
             }
         }
 
         // Find pending user
         var isPending = await db.TenantUsers
             .IgnoreQueryFilters()
-            .AnyAsync(tu => tu.UserId == userId && tu.TenantId == tenantId && tu.JoinedAt == default);
+            .AnyAsync(tu => tu.UserId == userId && tu.TenantId == tenantId && tu.JoinedAt == DateTime.MinValue);
 
         if (!isPending)
         {
-            return Results.NotFound(new { error = "Pending user not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Pending user not found" ));
         }
 
         var actor = await userManager.GetUserAsync(context.User);
@@ -269,14 +269,14 @@ public static class TenantAdminEndpoints
 
         if (!result.Succeeded)
         {
-            return Results.BadRequest(new { error = result.Outcome == MembershipOutcome.TenantInactive ? "Tenant is not active" : "Tenant not found" });
+            return Results.BadRequest(new FoodUploadResponse( error: result.Outcome == MembershipOutcome.TenantInactive ? "Tenant is not active" : "Tenant not found" ));
         }
 
         logger.LogInformation(
             "Approved user {UserId} in tenant {TenantId} with permissions: {Permissions}",
             userId, tenantId, string.Join(", ", dto.Permissions));
 
-        return Results.Ok(new { message = "User approved successfully" });
+        return Results.Ok(new ChangePasswordResponse( message: "User approved successfully" ));
     }
 
     /// <summary>
@@ -305,10 +305,10 @@ public static class TenantAdminEndpoints
 
         // Validate new password
         if (string.IsNullOrWhiteSpace(dto.NewPassword))
-            return Results.BadRequest(new { error = "New password is required" });
+            return Results.BadRequest(new FoodUploadResponse( error: "New password is required" ));
 
         if (dto.NewPassword.Length < 6)
-            return Results.BadRequest(new { error = "Password must be at least 6 characters long" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Password must be at least 6 characters long" ));
 
         // Verify user exists in this tenant
         var tenantUser = await db.TenantUsers
@@ -316,14 +316,14 @@ public static class TenantAdminEndpoints
 
         if (tenantUser == null)
         {
-            return Results.NotFound(new { error = "User not found in this tenant" });
+            return Results.NotFound(new FoodUploadResponse( error: "User not found in this tenant" ));
         }
 
         // Get the identity user
         var identityUser = await userManager.FindByIdAsync(userId);
         if (identityUser == null)
         {
-            return Results.NotFound(new { error = "User not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "User not found" ));
         }
 
         // Generate password reset token and reset password
@@ -334,7 +334,7 @@ public static class TenantAdminEndpoints
         {
             var errors = string.Join(", ", result.Errors.Select(e => e.Description));
             logger.LogWarning("Password reset failed for user {UserId} in tenant {TenantId}: {Errors}", userId, tenantId, errors);
-            return Results.BadRequest(new { error = errors });
+            return Results.BadRequest(new FoodUploadResponse( error: errors ));
         }
 
         logger.LogInformation("Password reset successfully for user {UserId} in tenant {TenantId} by admin", userId, tenantId);
@@ -349,7 +349,7 @@ public static class TenantAdminEndpoints
             NewValue = "Password reset by admin"
         });
 
-        return Results.Ok(new { message = "Password reset successfully" });
+        return Results.Ok(new ChangePasswordResponse( message: "Password reset successfully" ));
     }
 
     /// <summary>
@@ -389,7 +389,7 @@ public static class TenantAdminEndpoints
         {
             if (!validPermissions.Contains(permission))
             {
-                return Results.BadRequest(new { error = $"Invalid permission: {permission}" });
+                return Results.BadRequest(new FoodUploadResponse( error: $"Invalid permission: {permission}" ));
             }
         }
 
@@ -400,7 +400,7 @@ public static class TenantAdminEndpoints
 
         if (tenantUser == null)
         {
-            return Results.NotFound(new { error = "User not found in this tenant" });
+            return Results.NotFound(new FoodUploadResponse( error: "User not found in this tenant" ));
         }
 
         // Capture old permissions for audit log
@@ -435,7 +435,7 @@ public static class TenantAdminEndpoints
             NewValue = string.Join(", ", dto.Permissions)
         });
 
-        return Results.Ok(new { message = "Permissions updated successfully" });
+        return Results.Ok(new ChangePasswordResponse( message: "Permissions updated successfully" ));
     }
 
     /// <summary>
@@ -464,7 +464,7 @@ public static class TenantAdminEndpoints
             var currentUserId = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (currentUserId == userId)
             {
-                return Results.BadRequest(new { error = "Cannot remove yourself from the tenant" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Cannot remove yourself from the tenant" ));
             }
         }
 
@@ -475,19 +475,21 @@ public static class TenantAdminEndpoints
 
         if (tenantUser == null)
         {
-            return Results.NotFound(new { error = "User not found in this tenant" });
+            return Results.NotFound(new FoodUploadResponse( error: "User not found in this tenant" ));
         }
 
         // Prevent removal of last admin (unless SuperAdmin is doing it)
         if (tenantUser.Role == TenantRole.TenantAdmin && !context.User.IsInRole(AuthorizationConstants.Roles.SuperAdmin))
         {
+            // RoleString, not Role: Role is an unmapped wrapper EF cannot translate (this query threw before).
+            var adminRole = TenantRole.TenantAdmin.ToString();
             var adminCount = await db.TenantUsers
-                .Where(tu => tu.TenantId == tenantId && tu.Role == TenantRole.TenantAdmin)
+                .Where(tu => tu.TenantId == tenantId && tu.RoleString == adminRole)
                 .CountAsync();
 
             if (adminCount <= 1)
             {
-                return Results.BadRequest(new { error = "Cannot remove the last admin from the tenant" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Cannot remove the last admin from the tenant" ));
             }
         }
 
@@ -526,7 +528,7 @@ public static class TenantAdminEndpoints
                     "Removed user {UserId} from tenant {TenantId}. Revoked {TokenCount} tokens.",
                     userId, tenantId, userTokens.Count);
 
-                return Results.Ok(new { message = "User removed from tenant successfully" });
+                return Results.Ok(new ChangePasswordResponse( message: "User removed from tenant successfully" ));
             }
             catch (Exception ex)
             {
@@ -560,12 +562,12 @@ public static class TenantAdminEndpoints
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
         if (tenant == null)
         {
-            return Results.NotFound(new { error = "Tenant not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
         }
 
         // Count active users
         var userCount = await db.TenantUsers
-            .Where(tu => tu.TenantId == tenantId && tu.JoinedAt != default)
+            .Where(tu => tu.TenantId == tenantId && tu.JoinedAt != DateTime.MinValue)
             .CountAsync();
 
         var tenantDto = new TenantDto
@@ -611,7 +613,7 @@ public static class TenantAdminEndpoints
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
         if (tenant == null)
         {
-            return Results.NotFound(new { error = "Tenant not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
         }
 
         // Only allow updating name (quota is managed by SuperAdmin)
@@ -634,7 +636,7 @@ public static class TenantAdminEndpoints
             });
         }
 
-        return Results.Ok(new { message = "Settings updated successfully" });
+        return Results.Ok(new ChangePasswordResponse( message: "Settings updated successfully" ));
     }
 
     /// <summary>
@@ -760,13 +762,12 @@ public static class TenantAdminEndpoints
                 ? $"/client/{token.DisplayToken}"
                 : $"{prefix}/client/{token.DisplayToken}";
 
-            tokenDtos.Add(new
-            {
-                Token = token.DisplayToken,
-                Username = user.UserName ?? string.Empty,
-                Permissions = permissions,
-                Url = url
-            });
+            tokenDtos.Add(new GetTenantTokensResponse(
+                Token: token.DisplayToken,
+                Username: user.UserName ?? string.Empty,
+                Permissions: permissions,
+                Url: url
+            ));
         }
 
         logger.LogInformation("Loaded {Count} tokens for tenant {TenantId}", tokenDtos.Count, tenantId);
@@ -800,7 +801,7 @@ public static class TenantAdminEndpoints
 
         if (tokenEntity == null)
         {
-            return Results.NotFound(new { error = "Token not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Token not found" ));
         }
 
         var revokedUserId = tokenEntity.UserId;
@@ -820,7 +821,7 @@ public static class TenantAdminEndpoints
             OldValue = $"User: {revokedUserId}"
         });
 
-        return Results.Ok(new { message = "Token revoked successfully" });
+        return Results.Ok(new ChangePasswordResponse( message: "Token revoked successfully" ));
     }
 
     /// <summary>
@@ -853,7 +854,7 @@ public static class TenantAdminEndpoints
 
             if (map == null)
             {
-                return Results.NotFound(new { error = "Map not found or does not belong to this tenant" });
+                return Results.NotFound(new FoodUploadResponse( error: "Map not found or does not belong to this tenant" ));
             }
         }
 
@@ -867,7 +868,7 @@ public static class TenantAdminEndpoints
         await configRepository.SaveConfigAsync(config);
 
         logger.LogInformation("Tenant {TenantId} main map set to: {MapId}", tenantId, dto.MapId?.ToString() ?? "none");
-        return Results.Ok(new { message = "Main map updated successfully", mainMapId = dto.MapId });
+        return Results.Ok(new SetMainMapResponse( message: "Main map updated successfully", mainMapId: dto.MapId ));
     }
 
     /// <summary>
@@ -903,7 +904,7 @@ public static class TenantAdminEndpoints
 
         logger.LogInformation("Tenant {TenantId} map upload settings updated: AllowGridUpdates={AllowGridUpdates}, AllowNewMaps={AllowNewMaps}",
             tenantId, dto.AllowGridUpdates, dto.AllowNewMaps);
-        return Results.Ok(new { message = "Map upload settings updated successfully" });
+        return Results.Ok(new ChangePasswordResponse( message: "Map upload settings updated successfully" ));
     }
 
     /// <summary>
@@ -936,14 +937,14 @@ public static class TenantAdminEndpoints
 
         if (IsInvalidWebhookUrl(dto.WebhookUrl) || IsInvalidWebhookUrl(dto.CookbookWebhookUrl))
         {
-            return Results.BadRequest(new { error = "Invalid Discord webhook URL. Must start with https://discord.com/api/webhooks/ or https://discordapp.com/api/webhooks/" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Invalid Discord webhook URL. Must start with https://discord.com/api/webhooks/ or https://discordapp.com/api/webhooks/" ));
         }
 
         // Find tenant
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
         if (tenant == null)
         {
-            return Results.NotFound(new { error = "Tenant not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
         }
 
         var oldEnabled = tenant.DiscordNotificationsEnabled;
@@ -973,7 +974,7 @@ public static class TenantAdminEndpoints
 
         logger.LogInformation("Discord settings updated for tenant {TenantId}: Enabled={Enabled}", tenantId, dto.Enabled);
 
-        return Results.Ok(new { message = "Discord settings updated successfully" });
+        return Results.Ok(new ChangePasswordResponse( message: "Discord settings updated successfully" ));
     }
 
     /// <summary>
@@ -1007,14 +1008,14 @@ public static class TenantAdminEndpoints
                 testChannel = DiscordNotificationChannel.Cookbook;
                 break;
             default:
-                return Results.BadRequest(new { error = "Unknown channel. Use 'timers' or 'cookbook'." });
+                return Results.BadRequest(new FoodUploadResponse( error: "Unknown channel. Use 'timers' or 'cookbook'." ));
         }
 
         // Find tenant
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
         if (tenant == null)
         {
-            return Results.NotFound(new { error = "Tenant not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
         }
 
         // Resolve the URL a real notification on this channel would use (incl. the
@@ -1033,7 +1034,7 @@ public static class TenantAdminEndpoints
 
         if (webhookUrl == null)
         {
-            return Results.BadRequest(new { error = "Discord webhook URL is not configured" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Discord webhook URL is not configured" ));
         }
 
         // Test the webhook
@@ -1041,11 +1042,11 @@ public static class TenantAdminEndpoints
 
         if (success)
         {
-            return Results.Ok(new { message = "Test notification sent successfully! Check your Discord channel." });
+            return Results.Ok(new ChangePasswordResponse( message: "Test notification sent successfully! Check your Discord channel." ));
         }
         else
         {
-            return Results.BadRequest(new { error = "Failed to send test notification. Please check your webhook URL and try again." });
+            return Results.BadRequest(new FoodUploadResponse( error: "Failed to send test notification. Please check your webhook URL and try again." ));
         }
     }
 
@@ -1069,12 +1070,11 @@ public static class TenantAdminEndpoints
         }
 
         var status = lockService.GetStatus(tenantId);
-        return Results.Ok(new
-        {
-            isImporting = status.IsImporting,
-            canImport = status.CanImport,
-            cooldownSeconds = status.CooldownRemaining?.TotalSeconds ?? 0
-        });
+        return Results.Ok(new GetImportStatusResponse(
+            isImporting: status.IsImporting,
+            canImport: status.CanImport,
+            cooldownSeconds: status.CooldownRemaining?.TotalSeconds ?? 0
+        ));
     }
 
     /// <summary>
@@ -1104,7 +1104,7 @@ public static class TenantAdminEndpoints
             if (currentTenantId != tenantId)
             {
                 context.Response.StatusCode = 403;
-                await context.Response.WriteAsJsonAsync(new { error = "Forbidden" });
+                await context.Response.WriteAsJsonAsync(new FoodUploadResponse( error: "Forbidden" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>());
                 return;
             }
         }
@@ -1114,11 +1114,10 @@ public static class TenantAdminEndpoints
         if (!lockAcquired)
         {
             context.Response.StatusCode = 429; // Too Many Requests
-            await context.Response.WriteAsJsonAsync(new
-            {
-                error = lockReason,
-                cooldownSeconds = waitTime?.TotalSeconds ?? 0
-            });
+            await context.Response.WriteAsJsonAsync(new ImportHmapFileResponse(
+                error: lockReason,
+                cooldownSeconds: waitTime?.TotalSeconds ?? 0
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.ImportHmapFileResponse>());
             return;
         }
 
@@ -1127,7 +1126,7 @@ public static class TenantAdminEndpoints
         {
             lockService.ReleaseLock(tenantId, success: false);
             context.Response.StatusCode = 400;
-            await context.Response.WriteAsJsonAsync(new { error = "No file provided" });
+            await context.Response.WriteAsJsonAsync(new FoodUploadResponse( error: "No file provided" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>());
             return;
         }
 
@@ -1135,7 +1134,7 @@ public static class TenantAdminEndpoints
         {
             lockService.ReleaseLock(tenantId, success: false);
             context.Response.StatusCode = 400;
-            await context.Response.WriteAsJsonAsync(new { error = "File must be a .hmap file" });
+            await context.Response.WriteAsJsonAsync(new FoodUploadResponse( error: "File must be a .hmap file" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>());
             return;
         }
 
@@ -1144,7 +1143,7 @@ public static class TenantAdminEndpoints
         {
             lockService.ReleaseLock(tenantId, success: false);
             context.Response.StatusCode = 400;
-            await context.Response.WriteAsJsonAsync(new { error = "Invalid mode. Must be 'Merge' or 'CreateNew'" });
+            await context.Response.WriteAsJsonAsync(new FoodUploadResponse( error: "Invalid mode. Must be 'Merge' or 'CreateNew'" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>());
             return;
         }
 
@@ -1167,7 +1166,7 @@ public static class TenantAdminEndpoints
             lockService.ReleaseLock(tenantId, success: false);
             logger.LogError(ex, "Failed to save uploaded .hmap file for tenant {TenantId}", tenantId);
             context.Response.StatusCode = 500;
-            await context.Response.WriteAsJsonAsync(new { error = "Failed to save uploaded file" });
+            await context.Response.WriteAsJsonAsync(new FoodUploadResponse( error: "Failed to save uploaded file" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>());
             return;
         }
 
@@ -1189,18 +1188,17 @@ public static class TenantAdminEndpoints
             if (clientDisconnected) return;
             try
             {
-                var data = System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    phase = p.Phase,
-                    current = p.CurrentItem,
-                    total = p.TotalItems,
-                    itemName = p.CurrentItemName ?? "",
-                    phaseNumber = p.PhaseNumber,
-                    totalPhases = p.TotalPhases,
-                    overallPercent = p.OverallPercent,
-                    elapsedSeconds = p.ElapsedSeconds,
-                    itemsPerSecond = p.ItemsPerSecond
-                });
+                var data = System.Text.Json.JsonSerializer.Serialize(new SendProgressEventResponse(
+                    phase: p.Phase,
+                    current: p.CurrentItem,
+                    total: p.TotalItems,
+                    itemName: p.CurrentItemName ?? "",
+                    phaseNumber: p.PhaseNumber,
+                    totalPhases: p.TotalPhases,
+                    overallPercent: p.OverallPercent,
+                    elapsedSeconds: p.ElapsedSeconds,
+                    itemsPerSecond: p.ItemsPerSecond
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.SendProgressEventResponse>());
                 var bytes = System.Text.Encoding.UTF8.GetBytes($"event: progress\ndata: {data}\n\n");
                 await writer.WriteAsync(bytes);
                 await writer.FlushAsync();
@@ -1216,7 +1214,7 @@ public static class TenantAdminEndpoints
             if (clientDisconnected) return;
             try
             {
-                var data = System.Text.Json.JsonSerializer.Serialize(eventData);
+                var data = System.Text.Json.JsonSerializer.Serialize(eventData, eventData.GetType(), ApiJsonContext.Default);
                 var bytes = System.Text.Encoding.UTF8.GetBytes($"event: complete\ndata: {data}\n\n");
                 await writer.WriteAsync(bytes);
                 await writer.FlushAsync();
@@ -1269,12 +1267,11 @@ public static class TenantAdminEndpoints
 
                 lockService.ReleaseLock(tenantId, success: false);
 
-                await SendCompleteEvent(new
-                {
-                    success = false,
-                    error = importResult.ErrorMessage ?? "Import failed",
-                    cleanedUp = importResult.CreatedMapIds.Count > 0 || importResult.CreatedGridIds.Count > 0
-                });
+                await SendCompleteEvent(new ImportHmapFileResponse2(
+                    success: false,
+                    error: importResult.ErrorMessage ?? "Import failed",
+                    cleanedUp: importResult.CreatedMapIds.Count > 0 || importResult.CreatedGridIds.Count > 0
+                ));
                 return;
             }
 
@@ -1298,27 +1295,25 @@ public static class TenantAdminEndpoints
                 tenantId, importResult.MapsCreated, importResult.GridsImported, importResult.GridsSkipped);
 
             // Send completion event (may fail if client disconnected, that's OK)
-            await SendCompleteEvent(new
-            {
-                success = true,
-                mapsCreated = importResult.MapsCreated,
-                gridsImported = importResult.GridsImported,
-                gridsSkipped = importResult.GridsSkipped,
-                tilesRendered = importResult.TilesRendered,
-                affectedMapIds = importResult.AffectedMapIds.Distinct().ToList(),
-                duration = importResult.Duration.TotalSeconds
-            });
+            await SendCompleteEvent(new ImportHmapFileResponse3(
+                success: true,
+                mapsCreated: importResult.MapsCreated,
+                gridsImported: importResult.GridsImported,
+                gridsSkipped: importResult.GridsSkipped,
+                tilesRendered: importResult.TilesRendered,
+                affectedMapIds: importResult.AffectedMapIds.Distinct().ToList(),
+                duration: importResult.Duration.TotalSeconds
+            ));
         }
         catch (InvalidDataException ex)
         {
             logger.LogWarning(ex, "Invalid .hmap file format for tenant {TenantId}", tenantId);
             lockService.ReleaseLock(tenantId, success: false);
-            await SendCompleteEvent(new
-            {
-                success = false,
-                error = $"Invalid .hmap file: {ex.Message}",
-                cleanedUp = false
-            });
+            await SendCompleteEvent(new ImportHmapFileResponse2(
+                success: false,
+                error: $"Invalid .hmap file: {ex.Message}",
+                cleanedUp: false
+            ));
         }
         catch (Exception ex)
         {
@@ -1342,12 +1337,11 @@ public static class TenantAdminEndpoints
             }
 
             lockService.ReleaseLock(tenantId, success: false);
-            await SendCompleteEvent(new
-            {
-                success = false,
-                error = "An unexpected error occurred during import",
-                cleanedUp = importResult?.CreatedMapIds.Count > 0 || importResult?.CreatedGridIds.Count > 0
-            });
+            await SendCompleteEvent(new ImportHmapFileResponse2(
+                success: false,
+                error: "An unexpected error occurred during import",
+                cleanedUp: importResult?.CreatedMapIds.Count > 0 || importResult?.CreatedGridIds.Count > 0
+            ));
         }
         finally
         {
@@ -1414,19 +1408,17 @@ public static class TenantAdminEndpoints
             }
             else if (activePublicMaps.Count == 0)
             {
-                return Results.NotFound(new
-                {
-                    error = "no_public_map",
-                    message = "No active PUBLIC map exists to import from."
-                });
+                return Results.NotFound(new GetPublicImportPreviewResponse(
+                    error: "no_public_map",
+                    message: "No active PUBLIC map exists to import from."
+                ));
             }
             else
             {
-                return Results.Conflict(new
-                {
-                    error = "ambiguous_public_map",
-                    message = $"Multiple active PUBLIC maps exist and none is named '{IPublicMapTenantImportService.PreferredPublicMapId}'. Ask a SuperAdmin to designate the canonical one."
-                });
+                return Results.Conflict(new GetPublicImportPreviewResponse(
+                    error: "ambiguous_public_map",
+                    message: $"Multiple active PUBLIC maps exist and none is named '{IPublicMapTenantImportService.PreferredPublicMapId}'. Ask a SuperAdmin to designate the canonical one."
+                ));
             }
         }
 
@@ -1434,7 +1426,7 @@ public static class TenantAdminEndpoints
         var tenantRow = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
         if (tenantRow == null)
         {
-            return Results.NotFound(new { error = "tenant_not_found" });
+            return Results.NotFound(new FoodUploadResponse( error: "tenant_not_found" ));
         }
 
         // Snapshot stats: index count + on-disk WebP file count + total bytes.
@@ -1520,7 +1512,7 @@ public static class TenantAdminEndpoints
             if (currentTenantId != tenantId)
             {
                 context.Response.StatusCode = 403;
-                await context.Response.WriteAsJsonAsync(new { error = "Forbidden" });
+                await context.Response.WriteAsJsonAsync(new FoodUploadResponse( error: "Forbidden" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>());
                 return;
             }
         }
@@ -1540,18 +1532,17 @@ public static class TenantAdminEndpoints
             if (clientDisconnected) return;
             try
             {
-                var data = System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    phase = p.Phase,
-                    current = p.CurrentItem,
-                    total = p.TotalItems,
-                    itemName = p.CurrentItemName ?? "",
-                    phaseNumber = p.PhaseNumber,
-                    totalPhases = p.TotalPhases,
-                    overallPercent = p.OverallPercent,
-                    elapsedSeconds = p.ElapsedSeconds,
-                    itemsPerSecond = p.ItemsPerSecond
-                });
+                var data = System.Text.Json.JsonSerializer.Serialize(new SendProgressEventResponse(
+                    phase: p.Phase,
+                    current: p.CurrentItem,
+                    total: p.TotalItems,
+                    itemName: p.CurrentItemName ?? "",
+                    phaseNumber: p.PhaseNumber,
+                    totalPhases: p.TotalPhases,
+                    overallPercent: p.OverallPercent,
+                    elapsedSeconds: p.ElapsedSeconds,
+                    itemsPerSecond: p.ItemsPerSecond
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.SendProgressEventResponse>());
                 var bytes = System.Text.Encoding.UTF8.GetBytes($"event: progress\ndata: {data}\n\n");
                 await writer.WriteAsync(bytes);
                 await writer.FlushAsync();
@@ -1567,7 +1558,7 @@ public static class TenantAdminEndpoints
             if (clientDisconnected) return;
             try
             {
-                var data = System.Text.Json.JsonSerializer.Serialize(eventData);
+                var data = System.Text.Json.JsonSerializer.Serialize(eventData, eventData.GetType(), ApiJsonContext.Default);
                 var bytes = System.Text.Encoding.UTF8.GetBytes($"event: complete\ndata: {data}\n\n");
                 await writer.WriteAsync(bytes);
                 await writer.FlushAsync();
@@ -1596,12 +1587,11 @@ public static class TenantAdminEndpoints
                     "PUBLIC map import failed for tenant {TenantId}: code={Code}, error={Error}",
                     tenantId, importResult.ErrorCode, importResult.ErrorMessage);
 
-                await SendCompleteEvent(new
-                {
-                    success = false,
-                    errorCode = importResult.ErrorCode,
-                    error = importResult.ErrorMessage
-                });
+                await SendCompleteEvent(new ImportPublicMapResponse(
+                    success: false,
+                    errorCode: importResult.ErrorCode,
+                    error: importResult.ErrorMessage
+                ));
                 return;
             }
 
@@ -1615,18 +1605,17 @@ public static class TenantAdminEndpoints
                 Action = "PublicMapImported",
                 EntityType = "Map",
                 EntityId = importResult.TargetMapId.ToString(),
-                NewValue = System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    publicMapId = importResult.SourcePublicMapId,
-                    targetMapId = importResult.TargetMapId,
-                    createdNewMap = importResult.CreatedNewMap,
-                    tilesAdded = importResult.TilesAdded,
-                    tilesSkipped = importResult.TilesSkipped,
-                    markersAdded = importResult.MarkersAdded,
-                    markersSkipped = importResult.MarkersSkipped,
-                    bytesAdded = importResult.BytesAdded,
-                    durationSeconds = importResult.Duration.TotalSeconds
-                })
+                NewValue = System.Text.Json.JsonSerializer.Serialize(new ImportPublicMapResponse2(
+                    publicMapId: importResult.SourcePublicMapId,
+                    targetMapId: importResult.TargetMapId,
+                    createdNewMap: importResult.CreatedNewMap,
+                    tilesAdded: importResult.TilesAdded,
+                    tilesSkipped: importResult.TilesSkipped,
+                    markersAdded: importResult.MarkersAdded,
+                    markersSkipped: importResult.MarkersSkipped,
+                    bytesAdded: importResult.BytesAdded,
+                    durationSeconds: importResult.Duration.TotalSeconds
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.ImportPublicMapResponse2>())
             });
 
             logger.LogInformation(
@@ -1635,28 +1624,26 @@ public static class TenantAdminEndpoints
                 importResult.TilesAdded, importResult.TilesSkipped,
                 importResult.MarkersAdded, importResult.MarkersSkipped);
 
-            await SendCompleteEvent(new
-            {
-                success = true,
-                targetMapId = importResult.TargetMapId,
-                createdNewMap = importResult.CreatedNewMap,
-                tilesAdded = importResult.TilesAdded,
-                tilesSkipped = importResult.TilesSkipped,
-                markersAdded = importResult.MarkersAdded,
-                markersSkipped = importResult.MarkersSkipped,
-                bytesAdded = importResult.BytesAdded,
-                duration = importResult.Duration.TotalSeconds
-            });
+            await SendCompleteEvent(new ImportPublicMapResponse3(
+                success: true,
+                targetMapId: importResult.TargetMapId,
+                createdNewMap: importResult.CreatedNewMap,
+                tilesAdded: importResult.TilesAdded,
+                tilesSkipped: importResult.TilesSkipped,
+                markersAdded: importResult.MarkersAdded,
+                markersSkipped: importResult.MarkersSkipped,
+                bytesAdded: importResult.BytesAdded,
+                duration: importResult.Duration.TotalSeconds
+            ));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Unexpected error during PUBLIC map import for tenant {TenantId}", tenantId);
-            await SendCompleteEvent(new
-            {
-                success = false,
-                errorCode = "unexpected",
-                error = "An unexpected error occurred during import"
-            });
+            await SendCompleteEvent(new ImportPublicMapResponse(
+                success: false,
+                errorCode: "unexpected",
+                error: "An unexpected error occurred during import"
+            ));
         }
     }
 

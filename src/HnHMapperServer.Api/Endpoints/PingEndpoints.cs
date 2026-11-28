@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HnHMapperServer.Core.DTOs;
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -35,7 +36,7 @@ public static class PingEndpoints
         try
         {
             var pings = await pingService.GetActiveForTenantAsync();
-            return Results.Json(pings);
+            return Results.Json(pings, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.PingEventDto>>());
         }
         catch (Exception ex)
         {
@@ -74,7 +75,7 @@ public static class PingEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {

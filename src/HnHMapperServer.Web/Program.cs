@@ -364,6 +364,9 @@ builder.Services
     .AddSignInManager() // Required for security stamp validation
     .AddClaimsPrincipalFactory<HnHMapperServer.Infrastructure.Identity.TenantClaimsPrincipalFactory>()
     .AddEntityFrameworkStores<HnHMapperServer.Infrastructure.Data.ApplicationDbContext>()
+    // The API's stores (queries precompiled for its Native AOT build); the Web uses them too so both run one implementation.
+    .AddUserStore<HnHMapperServer.Infrastructure.Identity.PrecompilableUserStore>()
+    .AddRoleStore<HnHMapperServer.Infrastructure.Identity.PrecompilableRoleStore>()
     .AddDefaultTokenProviders();
 
 // Configure security stamp validation interval for fast role/permission updates
@@ -720,12 +723,12 @@ app.MapGet("/map/api/v1/grids", async (
     if (!context.User.Identity?.IsAuthenticated ?? true)
         return Results.Unauthorized();
 
-    // Extract tenant ID from claims (CRITICAL for global query filters to work)
+    // Extract tenant ID from claims (every query below filters on it explicitly)
     var tenantId = context.User.FindFirst("TenantId")?.Value;
     if (string.IsNullOrEmpty(tenantId))
         return Results.Unauthorized();
 
-    // Store in context for ITenantContextAccessor (used by EF Core global query filters)
+    // Store in context for ITenantContextAccessor / ApplicationDbContext.CurrentTenantId
     context.Items["TenantId"] = tenantId;
 
     var hasMapAuth = context.User.Claims.Any(c =>
@@ -743,7 +746,7 @@ app.MapGet("/map/api/v1/grids", async (
     {
         var grids = await db.Grids
             .AsNoTracking()
-            .Where(g => g.Map == mapId &&
+            .Where(g => g.TenantId == tenantId && g.Map == mapId &&
                        g.CoordX >= minX && g.CoordX <= maxX &&
                        g.CoordY >= minY && g.CoordY <= maxY)
             .Select(g => new { x = g.CoordX, y = g.CoordY, gridId = g.Id })
@@ -790,7 +793,7 @@ app.MapGet("/api/tile-info", async (
 
         var grid = await db.Grids
             .AsNoTracking()
-            .Where(g => g.Map == mapId && g.CoordX == x && g.CoordY == y)
+            .Where(g => g.TenantId == tenantId && g.Map == mapId && g.CoordX == x && g.CoordY == y)
             .Select(g => new {
                 x = g.CoordX,
                 y = g.CoordY,
@@ -825,12 +828,12 @@ app.MapGet("/map/grids/{**path}", async (
     if (!context.User.Identity?.IsAuthenticated ?? true)
         return Results.Unauthorized();
 
-    // Extract tenant ID from claims (CRITICAL for global query filters to work)
+    // Extract tenant ID from claims (every query below filters on it explicitly)
     var tenantId = context.User.FindFirst("TenantId")?.Value;
     if (string.IsNullOrEmpty(tenantId))
         return Results.Unauthorized();
 
-    // Store in context for ITenantContextAccessor (used by EF Core global query filters)
+    // Store in context for ITenantContextAccessor / ApplicationDbContext.CurrentTenantId
     context.Items["TenantId"] = tenantId;
 
     // Check for Map permission claim
@@ -872,9 +875,8 @@ app.MapGet("/map/grids/{**path}", async (
     if (zoom == 0)
     {
         // 1) DB-first lookup: covers zoom 0 tiles stored under grids/{gridId}.png
-        // NOTE: Global query filter automatically filters by tenantId from HttpContext.Items["TenantId"]
         var tile = await db.Tiles
-            .Where(t => t.MapId == mapId && t.Zoom == zoom && t.CoordX == x && t.CoordY == y)
+            .Where(t => t.TenantId == tenantId && t.MapId == mapId && t.Zoom == zoom && t.CoordX == x && t.CoordY == y)
             .FirstOrDefaultAsync();
 
         if (tile != null)
@@ -967,12 +969,12 @@ app.MapGet("/map/tiles/{**path}", async (
     if (!context.User.Identity?.IsAuthenticated ?? true)
         return Results.Unauthorized();
 
-    // Extract tenant ID from claims (CRITICAL for global query filters to work)
+    // Extract tenant ID from claims (every query below filters on it explicitly)
     var tenantId = context.User.FindFirst("TenantId")?.Value;
     if (string.IsNullOrEmpty(tenantId))
         return Results.Unauthorized();
 
-    // Store in context for ITenantContextAccessor (used by EF Core global query filters)
+    // Store in context for ITenantContextAccessor / ApplicationDbContext.CurrentTenantId
     context.Items["TenantId"] = tenantId;
 
     // Check for Map permission claim
@@ -1004,9 +1006,8 @@ app.MapGet("/map/tiles/{**path}", async (
     if (!int.TryParse(coords[1], out var y))
         return Results.NotFound();
 
-    // Defense-in-depth: Verify map belongs to user's tenant before tile generation
-    // The EF Core global filter also enforces this, but explicit check fails faster
-    var mapExists = await db.Maps.AnyAsync(m => m.Id == mapId);
+    // Verify the map belongs to the user's tenant before tile generation
+    var mapExists = await db.Maps.AnyAsync(m => m.TenantId == tenantId && m.Id == mapId);
     if (!mapExists)
         return Results.NotFound();
 

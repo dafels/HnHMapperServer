@@ -39,9 +39,10 @@ public class PingRepository : IPingRepository
     public async Task<List<Ping>> GetActiveForTenantAsync()
     {
         var now = DateTime.UtcNow;
+        var tenantId = _tenantContext.GetCurrentTenantId();
         return await _context.Pings
             .AsNoTracking()
-            .Where(p => p.ExpiresAt > now)
+            .Where(p => p.TenantId == tenantId && p.ExpiresAt > now)
             .OrderBy(p => p.CreatedAt)
             .Select(p => new Ping
             {
@@ -64,9 +65,10 @@ public class PingRepository : IPingRepository
     public async Task<int> GetActiveCountByUserAsync(string username)
     {
         var now = DateTime.UtcNow;
+        var tenantId = _tenantContext.GetCurrentTenantId();
         return await _context.Pings
             .AsNoTracking()
-            .Where(p => p.CreatedBy == username && p.ExpiresAt > now)
+            .Where(p => p.TenantId == tenantId && p.CreatedBy == username && p.ExpiresAt > now)
             .CountAsync();
     }
 

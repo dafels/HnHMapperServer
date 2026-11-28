@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -49,15 +50,15 @@ public static class DatabaseEndpoints
                     countCommand.CommandText = $"SELECT COUNT(*) FROM \"{tableName}\"";
                     var count = Convert.ToInt32(await countCommand.ExecuteScalarAsync());
 
-                    tables.Add(new { Name = tableName, RowCount = count });
+                    tables.Add(new GetTablesResponse( Name: tableName, RowCount: count ));
                 }
             }
 
-            return Results.Json(tables);
+            return Results.Json(tables, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<object>>());
         }
         catch (Exception ex)
         {
-            return Results.Json(new List<object>());
+            return Results.Json(new List<object>(), ApiJson.WebTypeInfo<global::System.Collections.Generic.List<object>>());
         }
     }
 
@@ -71,13 +72,12 @@ public static class DatabaseEndpoints
             var query = request.Query.Trim();
             if (!query.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
             {
-                return Results.Json(new
-                {
-                    Columns = new List<string>(),
-                    Rows = new List<Dictionary<string, object?>>(),
-                    RowCount = 0,
-                    Error = "Only SELECT queries are allowed for security reasons"
-                });
+                return Results.Json(new ExecuteQueryResponse(
+                    Columns: new List<string>(),
+                    Rows: new List<Dictionary<string, object?>>(),
+                    RowCount: 0,
+                    Error: "Only SELECT queries are allowed for security reasons"
+                ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.ExecuteQueryResponse>());
             }
 
             var connection = db.Database.GetDbConnection();
@@ -109,23 +109,21 @@ public static class DatabaseEndpoints
                 }
             }
 
-            return Results.Json(new
-            {
-                Columns = columns,
-                Rows = rows,
-                RowCount = rows.Count,
-                Error = (string?)null
-            });
+            return Results.Json(new ExecuteQueryResponse(
+                Columns: columns,
+                Rows: rows,
+                RowCount: rows.Count,
+                Error: (string?)null
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.ExecuteQueryResponse>());
         }
         catch (Exception ex)
         {
-            return Results.Json(new
-            {
-                Columns = new List<string>(),
-                Rows = new List<Dictionary<string, object?>>(),
-                RowCount = 0,
-                Error = ex.Message
-            });
+            return Results.Json(new ExecuteQueryResponse(
+                Columns: new List<string>(),
+                Rows: new List<Dictionary<string, object?>>(),
+                RowCount: 0,
+                Error: ex.Message
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.ExecuteQueryResponse>());
         }
     }
 
@@ -149,13 +147,12 @@ public static class DatabaseEndpoints
             var exists = Convert.ToInt32(await checkCommand.ExecuteScalarAsync()) > 0;
             if (!exists)
             {
-                return Results.Json(new
-                {
-                    Columns = new List<string>(),
-                    Rows = new List<Dictionary<string, object?>>(),
-                    RowCount = 0,
-                    Error = "Table not found"
-                });
+                return Results.Json(new ExecuteQueryResponse(
+                    Columns: new List<string>(),
+                    Rows: new List<Dictionary<string, object?>>(),
+                    RowCount: 0,
+                    Error: "Table not found"
+                ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.ExecuteQueryResponse>());
             }
 
             // Get table data
@@ -183,23 +180,21 @@ public static class DatabaseEndpoints
                 }
             }
 
-            return Results.Json(new
-            {
-                Columns = columns,
-                Rows = rows,
-                RowCount = rows.Count,
-                Error = (string?)null
-            });
+            return Results.Json(new ExecuteQueryResponse(
+                Columns: columns,
+                Rows: rows,
+                RowCount: rows.Count,
+                Error: (string?)null
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.ExecuteQueryResponse>());
         }
         catch (Exception ex)
         {
-            return Results.Json(new
-            {
-                Columns = new List<string>(),
-                Rows = new List<Dictionary<string, object?>>(),
-                RowCount = 0,
-                Error = ex.Message
-            });
+            return Results.Json(new ExecuteQueryResponse(
+                Columns: new List<string>(),
+                Rows: new List<Dictionary<string, object?>>(),
+                RowCount: 0,
+                Error: ex.Message
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.ExecuteQueryResponse>());
         }
     }
 
@@ -235,33 +230,31 @@ public static class DatabaseEndpoints
                     {
                         while (await colReader.ReadAsync())
                         {
-                            columns.Add(new
-                            {
-                                Name = colReader.GetString(1),  // name
-                                Type = colReader.GetString(2),  // type
-                                IsNullable = colReader.GetInt32(3) == 0,  // notnull
-                                IsPrimaryKey = colReader.GetInt32(5) > 0  // pk
-                            });
+                            columns.Add(new GetSchemaResponse(
+                                Name: colReader.GetString(1),  // name
+                                Type: colReader.GetString(2),  // type
+                                IsNullable: colReader.GetInt32(3) == 0,  // notnull
+                                IsPrimaryKey: colReader.GetInt32(5) > 0  // pk
+                            ));
                         }
                     }
 
-                    tables.Add(new
-                    {
-                        TableName = tableName,
-                        Columns = columns
-                    });
+                    tables.Add(new GetSchemaResponse2(
+                        TableName: tableName,
+                        Columns: columns
+                    ));
                 }
             }
 
-            return Results.Json(new { Tables = tables });
+            return Results.Json(new GetSchemaResponse3( Tables: tables ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GetSchemaResponse3>());
         }
         catch (Exception ex)
         {
-            return Results.Json(new { Tables = new List<object>() });
+            return Results.Json(new GetSchemaResponse3( Tables: new List<object>() ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GetSchemaResponse3>());
         }
     }
 
-    private class QueryRequest
+    internal class QueryRequest
     {
         public string Query { get; set; } = string.Empty;
     }

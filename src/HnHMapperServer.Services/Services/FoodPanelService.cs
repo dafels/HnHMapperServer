@@ -8,8 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace HnHMapperServer.Services.Services;
 
 /// <summary>
-/// Per-user food panels within the current tenant. Panels are tenant-filtered by
-/// the global query filter; per-user ownership is enforced here explicitly
+/// Per-user food panels within the current tenant. Every query states the tenant explicitly
+/// (there is no global query filter); per-user ownership is enforced here explicitly
 /// (Timer/Notification pattern). Items reference foods by name so panels survive
 /// catalog re-imports.
 /// </summary>
@@ -36,10 +36,10 @@ public class FoodPanelService : IFoodPanelService
 
     public async Task<List<FoodPanelDto>> GetPanelsAsync(string userId, CancellationToken ct = default)
     {
-        // Query filter scopes to the tenant; user scoping is explicit.
+        var tenantId = _tenantContext.GetCurrentTenantId();
         var panels = await _dbContext.FoodPanels
             .AsNoTracking()
-            .Where(p => p.UserId == userId || p.IsShared)
+            .Where(p => p.TenantId == tenantId && (p.UserId == userId || p.IsShared))
             .ToListAsync(ct);
 
         if (panels.Count == 0)
@@ -88,10 +88,11 @@ public class FoodPanelService : IFoodPanelService
             return result;
         }
 
+        var tenantId = _tenantContext.GetCurrentTenantId();
         var names = items.Select(i => i.FoodName).Distinct().ToList();
         var foods = await _dbContext.Foods
             .AsNoTracking()
-            .Where(f => names.Contains(f.Name))
+            .Where(f => f.TenantId == tenantId && names.Contains(f.Name))
             .ToListAsync(ct);
         var foodByName = foods.ToDictionary(f => f.Name, StringComparer.Ordinal);
 
@@ -111,7 +112,7 @@ public class FoodPanelService : IFoodPanelService
             {
                 var variants = await _dbContext.FoodVariants
                     .AsNoTracking()
-                    .Where(v => foodIds.Contains(v.FoodId) && signatures.Contains(v.IngredientSignature))
+                    .Where(v => v.TenantId == tenantId && foodIds.Contains(v.FoodId) && signatures.Contains(v.IngredientSignature))
                     .ToListAsync(ct);
                 foreach (var variant in variants)
                 {
@@ -165,13 +166,13 @@ public class FoodPanelService : IFoodPanelService
         var tenantId = RequireTenant();
         name = ValidateName(name);
 
-        var ownCount = await _dbContext.FoodPanels.CountAsync(p => p.UserId == userId, ct);
+        var ownCount = await _dbContext.FoodPanels.CountAsync(p => p.TenantId == tenantId && p.UserId == userId, ct);
         if (ownCount >= MaxPanelsPerUser)
         {
             throw new ArgumentException($"Panel limit reached ({MaxPanelsPerUser}).");
         }
 
-        if (await _dbContext.FoodPanels.AnyAsync(p => p.UserId == userId && p.Name == name, ct))
+        if (await _dbContext.FoodPanels.AnyAsync(p => p.TenantId == tenantId && p.UserId == userId && p.Name == name, ct))
         {
             throw new ArgumentException($"You already have a panel named '{name}'.");
         }
@@ -198,8 +199,9 @@ public class FoodPanelService : IFoodPanelService
         if (dto.Name != null)
         {
             var name = ValidateName(dto.Name);
+            var tenantId = panel.TenantId;
             if (name != panel.Name
-                && await _dbContext.FoodPanels.AnyAsync(p => p.UserId == userId && p.Name == name && p.Id != panelId, ct))
+                && await _dbContext.FoodPanels.AnyAsync(p => p.TenantId == tenantId && p.UserId == userId && p.Name == name && p.Id != panelId, ct))
             {
                 throw new ArgumentException($"You already have a panel named '{name}'.");
             }
@@ -283,14 +285,14 @@ public class FoodPanelService : IFoodPanelService
         var signature = (ingredientSignature ?? string.Empty).Trim();
 
         var favorites = await _dbContext.FoodPanels
-            .FirstOrDefaultAsync(p => p.UserId == userId && p.IsFavorites, ct);
+            .FirstOrDefaultAsync(p => p.TenantId == tenantId && p.UserId == userId && p.IsFavorites, ct);
 
         if (favorites == null)
         {
             // Find a free name even if the user manually created panels named "Favorites"/"Favorites ★".
             var name = FavoritesName;
             var suffix = 1;
-            while (await _dbContext.FoodPanels.AnyAsync(p => p.UserId == userId && p.Name == name, ct))
+            while (await _dbContext.FoodPanels.AnyAsync(p => p.TenantId == tenantId && p.UserId == userId && p.Name == name, ct))
             {
                 name = $"{FavoritesName} ★{(suffix > 1 ? suffix.ToString() : string.Empty)}";
                 suffix++;
@@ -348,11 +350,12 @@ public class FoodPanelService : IFoodPanelService
             throw new ArgumentException("Food name is required.");
         }
 
-        var food = await _dbContext.Foods
-            .Where(f => f.Name == foodName)
-            .Select(f => new { f.Id })
+        var tenantId = _tenantContext.GetCurrentTenantId();
+        var foodId = await _dbContext.Foods
+            .Where(f => f.TenantId == tenantId && f.Name == foodName)
+            .Select(f => (int?)f.Id)
             .FirstOrDefaultAsync(ct);
-        if (food == null)
+        if (foodId is not { } id)
         {
             throw new ArgumentException($"Food '{foodName}' is not in the catalog.");
         }
@@ -363,7 +366,7 @@ public class FoodPanelService : IFoodPanelService
         {
             var variant = await _dbContext.FoodVariants
                 .AsNoTracking()
-                .FirstOrDefaultAsync(v => v.FoodId == food.Id && v.IngredientSignature == signature, ct);
+                .FirstOrDefaultAsync(v => v.TenantId == tenantId && v.FoodId == id && v.IngredientSignature == signature, ct);
             if (variant == null)
             {
                 throw new ArgumentException($"That recipe variant of '{foodName}' is not in the catalog.");
@@ -415,8 +418,9 @@ public class FoodPanelService : IFoodPanelService
 
     private async Task<FoodPanelEntity> GetOwnedPanelAsync(int panelId, string userId, CancellationToken ct)
     {
-        // Query filter guarantees the panel belongs to the current tenant.
-        var panel = await _dbContext.FoodPanels.FirstOrDefaultAsync(p => p.Id == panelId, ct);
+        // Scoped to the current tenant, so a foreign panel id is "not found".
+        var tenantId = _tenantContext.GetCurrentTenantId();
+        var panel = await _dbContext.FoodPanels.FirstOrDefaultAsync(p => p.TenantId == tenantId && p.Id == panelId, ct);
         if (panel == null)
         {
             throw new KeyNotFoundException("Panel not found.");

@@ -19,18 +19,9 @@ public class TileRepository : ITileRepository
 
     public async Task<TileData?> GetTileAsync(int mapId, Coord coord, int zoom)
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Tiles.AsNoTracking();
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(t => t.TenantId == currentTenantId);
-        }
-
-        var entity = await query
+        var entity = await _context.Tiles.AsNoTracking().Where(t => t.TenantId == currentTenantId)
             .FirstOrDefaultAsync(t =>
                 t.MapId == mapId &&
                 t.CoordX == coord.X &&
@@ -97,36 +88,29 @@ public class TileRepository : ITileRepository
     {
         // IgnoreQueryFilters + explicit tenant: TileCacheService loads in a fresh scope (and on a
         // thread-pool thread), where the ambient filter would read the wrong or no tenant.
-        // since > 0 rides IX_Tiles_TenantId_Cache.
-        var query = _context.Tiles
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(t => t.TenantId == tenantId);
-
-        if (since > 0)
-        {
-            query = query.Where(t => t.Cache > since);
-        }
-
-        return query
-            .Select(t => new TileCacheDto { M = t.MapId, X = t.CoordX, Y = t.CoordY, Z = t.Zoom, T = t.Cache })
-            .ToListAsync();
+        // since > 0 rides IX_Tiles_TenantId_Cache. Two static queries rather than a conditionally composed one:
+        // composed queries cannot be precompiled for the Native AOT API, and "since <= 0 OR Cache > since" would
+        // keep SQLite off the index.
+        return since > 0
+            ? _context.Tiles
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(t => t.TenantId == tenantId && t.Cache > since)
+                .Select(t => new TileCacheDto { M = t.MapId, X = t.CoordX, Y = t.CoordY, Z = t.Zoom, T = t.Cache })
+                .ToListAsync()
+            : _context.Tiles
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(t => t.TenantId == tenantId)
+                .Select(t => new TileCacheDto { M = t.MapId, X = t.CoordX, Y = t.CoordY, Z = t.Zoom, T = t.Cache })
+                .ToListAsync();
     }
 
     public async Task<Dictionary<int, int>> GetTileCountsByMapAsync(int zoom = 0)
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Tiles.AsNoTracking().Where(t => t.Zoom == zoom);
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(t => t.TenantId == currentTenantId);
-        }
-
-        return await query
+        return await _context.Tiles.AsNoTracking().Where(t => t.Zoom == zoom).Where(t => t.TenantId == currentTenantId)
             .GroupBy(t => t.MapId)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count);
@@ -134,18 +118,9 @@ public class TileRepository : ITileRepository
 
     public async Task DeleteTilesByMapAsync(int mapId)
     {
-        // Explicit tenant filtering for defense-in-depth
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Tiles.Where(t => t.MapId == mapId);
-
-        // If tenant context is available, add explicit filter
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(t => t.TenantId == currentTenantId);
-        }
-
-        var tiles = await query.ToListAsync();
+        var tiles = await _context.Tiles.Where(t => t.MapId == mapId).Where(t => t.TenantId == currentTenantId).ToListAsync();
 
         _context.Tiles.RemoveRange(tiles);
         await _context.SaveChangesAsync();

@@ -405,7 +405,7 @@ public partial class PublicMapService : IPublicMapService
         }
 
         // Verify HMap source exists
-        var hmapSource = await _dbContext.HmapSources.FindAsync(dto.HmapSourceId);
+        var hmapSource = await _dbContext.FindHmapSourceAsync(dto.HmapSourceId);
         if (hmapSource == null)
         {
             throw new ArgumentException($"HMap source {dto.HmapSourceId} not found");
@@ -479,7 +479,7 @@ public partial class PublicMapService : IPublicMapService
 
         foreach (var source in sources)
         {
-            var hmapSource = await _dbContext.HmapSources.FindAsync(source.HmapSourceId);
+            var hmapSource = await _dbContext.FindHmapSourceAsync(source.HmapSourceId);
 
             result.Add(new PublicMapHmapSourceDto
             {
@@ -529,7 +529,7 @@ public partial class PublicMapService : IPublicMapService
 
         foreach (var source in sources)
         {
-            var hmapSource = await _dbContext.HmapSources.FindAsync(source.HmapSourceId);
+            var hmapSource = await _dbContext.FindHmapSourceAsync(source.HmapSourceId);
             if (hmapSource == null) continue;
 
             sourceData[source.HmapSourceId] = hmapSource;

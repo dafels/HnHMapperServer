@@ -5,6 +5,7 @@ using HnHMapperServer.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using HnHMapperServer.Core.Extensions;
 using HnHMapperServer.Core.Constants;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -49,7 +50,7 @@ public static class RoadEndpoints
         // mapId is required
         if (!mapId.HasValue)
         {
-            return Results.BadRequest(new { error = "mapId query parameter is required" });
+            return Results.BadRequest(new FoodUploadResponse( error: "mapId query parameter is required" ));
         }
 
         var username = context.User.Identity?.Name ?? string.Empty;
@@ -58,7 +59,7 @@ public static class RoadEndpoints
         try
         {
             var roads = await roadService.GetByMapIdAsync(mapId.Value, username, isAdmin);
-            return Results.Json(roads);
+            return Results.Json(roads, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.RoadViewDto>>());
         }
         catch (Exception ex)
         {
@@ -85,10 +86,10 @@ public static class RoadEndpoints
             var road = await roadService.GetByIdAsync(id, username, isAdmin);
             if (road == null)
             {
-                return Results.NotFound(new { error = $"Road with ID {id} not found" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Road with ID {id} not found" ));
             }
 
-            return Results.Json(road);
+            return Results.Json(road, ApiJson.WebTypeInfo<global::HnHMapperServer.Core.DTOs.RoadViewDto>());
         }
         catch (Exception ex)
         {
@@ -136,11 +137,11 @@ public static class RoadEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (InvalidOperationException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -190,7 +191,7 @@ public static class RoadEndpoints
         }
         catch (KeyNotFoundException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (UnauthorizedAccessException)
         {
@@ -198,7 +199,7 @@ public static class RoadEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -240,7 +241,7 @@ public static class RoadEndpoints
         }
         catch (KeyNotFoundException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (UnauthorizedAccessException)
         {

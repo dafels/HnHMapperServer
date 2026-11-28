@@ -98,8 +98,16 @@ public class NotificationService : INotificationService
     /// </summary>
     public async Task<NotificationDto?> GetByIdAsync(int id)
     {
-        var entity = await _db.Notifications.FindAsync(id);
+        var entity = await FindForCurrentTenantAsync(id);
         return entity == null ? null : MapToDto(entity);
+    }
+
+    // Tenant isolation is explicit (no global query filter): a null tenant matches no rows.
+    // Replaces DbSet.FindAsync, whose internal query cannot be precompiled for the Native AOT API.
+    private Task<NotificationEntity?> FindForCurrentTenantAsync(int id)
+    {
+        var tenantId = _db.CurrentTenantId;
+        return _db.Notifications.FirstOrDefaultAsync(n => n.TenantId == tenantId && n.Id == id);
     }
 
     /// <summary>
@@ -110,51 +118,14 @@ public class NotificationService : INotificationService
         bool includeRead = true,
         int limit = 50)
     {
-        var query = _db.Notifications
+        var tenantId = _db.CurrentTenantId;
+        var entities = await _db.Notifications
+            .Where(n => n.TenantId == tenantId)
             .Where(n => n.UserId == userId || n.UserId == null)
-            .Where(n => n.ExpiresAt == null || n.ExpiresAt > DateTime.UtcNow);
-
-        if (!includeRead)
-        {
-            query = query.Where(n => !n.IsRead);
-        }
-
-        var entities = await query
+            .Where(n => n.ExpiresAt == null || n.ExpiresAt > DateTime.UtcNow)
+            .Where(n => includeRead || !n.IsRead)
             .OrderByDescending(n => n.CreatedAt)
             .Take(limit)
-            .ToListAsync();
-
-        return entities.Select(MapToDto).ToList();
-    }
-
-    /// <summary>
-    /// Query notifications with filtering.
-    /// </summary>
-    public async Task<List<NotificationDto>> QueryAsync(NotificationQuery query)
-    {
-        var dbQuery = _db.Notifications.AsQueryable();
-
-        // Apply filters
-        if (query.TenantId != null)
-            dbQuery = dbQuery.Where(n => n.TenantId == query.TenantId);
-
-        if (query.UserId != null)
-            dbQuery = dbQuery.Where(n => n.UserId == query.UserId || n.UserId == null);
-
-        if (query.Type != null)
-            dbQuery = dbQuery.Where(n => n.Type == query.Type);
-
-        if (query.IsRead != null)
-            dbQuery = dbQuery.Where(n => n.IsRead == query.IsRead.Value);
-
-        if (!query.IncludeExpired)
-            dbQuery = dbQuery.Where(n => n.ExpiresAt == null || n.ExpiresAt > DateTime.UtcNow);
-
-        // Execute query with pagination
-        var entities = await dbQuery
-            .OrderByDescending(n => n.CreatedAt)
-            .Skip(query.Offset)
-            .Take(query.Limit)
             .ToListAsync();
 
         return entities.Select(MapToDto).ToList();
@@ -165,7 +136,7 @@ public class NotificationService : INotificationService
     /// </summary>
     public async Task<bool> MarkAsReadAsync(int id, string userId)
     {
-        var entity = await _db.Notifications.FindAsync(id);
+        var entity = await FindForCurrentTenantAsync(id);
         if (entity == null)
             return false;
 
@@ -188,8 +159,9 @@ public class NotificationService : INotificationService
     /// </summary>
     public async Task<int> MarkAllAsReadAsync(string userId)
     {
+        var tenantId = _db.CurrentTenantId;
         var count = await _db.Notifications
-            .Where(n => (n.UserId == userId || n.UserId == null) && !n.IsRead)
+            .Where(n => n.TenantId == tenantId && (n.UserId == userId || n.UserId == null) && !n.IsRead)
             .ExecuteUpdateAsync(setters =>
                 setters.SetProperty(n => n.IsRead, true));
 
@@ -205,7 +177,7 @@ public class NotificationService : INotificationService
     /// </summary>
     public async Task<bool> DismissAsync(int id, string userId)
     {
-        var entity = await _db.Notifications.FindAsync(id);
+        var entity = await FindForCurrentTenantAsync(id);
         if (entity == null)
             return false;
 
@@ -228,8 +200,9 @@ public class NotificationService : INotificationService
     /// </summary>
     public async Task<int> DeleteAllReadAsync(string userId)
     {
+        var tenantId = _db.CurrentTenantId;
         var count = await _db.Notifications
-            .Where(n => (n.UserId == userId || n.UserId == null) && n.IsRead)
+            .Where(n => n.TenantId == tenantId && (n.UserId == userId || n.UserId == null) && n.IsRead)
             .ExecuteDeleteAsync();
 
         _logger.LogInformation(
@@ -241,9 +214,8 @@ public class NotificationService : INotificationService
 
     /// <summary>
     /// Delete expired notifications across all tenants (background cleanup).
-    /// Runs without an HttpContext, so the tenant query filter (which would resolve to
-    /// TenantId == NULL and match nothing) must be bypassed. Returns the deleted ids so the
-    /// caller can broadcast dismissals to open clients.
+    /// Runs without an HttpContext, so it is deliberately not scoped to a tenant. Returns the
+    /// deleted ids so the caller can broadcast dismissals to open clients.
     /// </summary>
     public async Task<List<int>> DeleteExpiredAsync()
     {
@@ -274,8 +246,9 @@ public class NotificationService : INotificationService
     /// </summary>
     public async Task<int> GetUnreadCountAsync(string userId)
     {
+        var tenantId = _db.CurrentTenantId;
         return await _db.Notifications
-            .Where(n => (n.UserId == userId || n.UserId == null) && !n.IsRead)
+            .Where(n => n.TenantId == tenantId && (n.UserId == userId || n.UserId == null) && !n.IsRead)
             .Where(n => n.ExpiresAt == null || n.ExpiresAt > DateTime.UtcNow)
             .CountAsync();
     }

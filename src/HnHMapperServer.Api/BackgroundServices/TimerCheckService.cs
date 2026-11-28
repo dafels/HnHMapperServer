@@ -5,6 +5,7 @@ using HnHMapperServer.Infrastructure.Data;
 using HnHMapperServer.Services.Interfaces;
 using HnHMapperServer.Services.Services;
 using Microsoft.EntityFrameworkCore;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.BackgroundServices;
 
@@ -158,11 +159,10 @@ public class TimerCheckService : BackgroundService
                     ? (timer.Description ?? "Custom marker timer has expired")
                     : "Resource is ready to be harvested";
                 actionType = "NavigateToMarker";
-                actionData = JsonSerializer.Serialize(new
-                {
-                    markerId = timer.MarkerId,
-                    customMarkerId = timer.CustomMarkerId
-                });
+                actionData = JsonSerializer.Serialize(new ProcessExpiredTimerResponse(
+                    markerId: timer.MarkerId,
+                    customMarkerId: timer.CustomMarkerId
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.ProcessExpiredTimerResponse>());
             }
             else // Standalone timer (no marker association)
             {
@@ -247,7 +247,7 @@ public class TimerCheckService : BackgroundService
                 Message = $"Timer will expire in approximately {timeDescription}",
                 ActionType = timer.Type == "Marker" ? "NavigateToMarker" : "NoAction",
                 ActionData = timer.Type == "Marker"
-                    ? JsonSerializer.Serialize(new { markerId = timer.MarkerId, customMarkerId = timer.CustomMarkerId })
+                    ? JsonSerializer.Serialize(new ProcessExpiredTimerResponse( markerId: timer.MarkerId, customMarkerId: timer.CustomMarkerId ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.ProcessExpiredTimerResponse>())
                     : null,
                 Priority = priority,
                 ExpiresAt = DateTime.UtcNow.AddHours(warningMinutes >= 240 ? 24 : 1)

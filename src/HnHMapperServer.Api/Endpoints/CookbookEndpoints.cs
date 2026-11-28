@@ -7,6 +7,7 @@ using HnHMapperServer.Infrastructure.Data;
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -178,15 +179,15 @@ public static class CookbookEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (KeyNotFoundException)
         {
-            return Results.NotFound(new { error = "Panel not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Panel not found" ));
         }
         catch (UnauthorizedAccessException ex)
         {
-            return Results.Json(new { error = ex.Message }, statusCode: 403);
+            return Results.Json(new FoodUploadResponse( error: ex.Message ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>(), statusCode: 403);
         }
         catch (Exception ex)
         {
@@ -215,7 +216,7 @@ public static class CookbookEndpoints
         RunPanelOpAsync(context, logger, async userId =>
         {
             await panelService.DeletePanelAsync(id, userId);
-            return Results.Ok(new { deleted = true });
+            return Results.Ok(new DeletePanelResponse( deleted: true ));
         });
 
     private static Task<IResult> AddPanelItem(
@@ -360,7 +361,7 @@ public static class CookbookEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -391,7 +392,7 @@ public static class CookbookEndpoints
             var export = await foodCatalogService.ExportAsync(tenantId);
             var fileName = $"cookbook-{tenantId}-{export.ExportedAt:yyyyMMdd-HHmmss}.json";
             return Results.File(
-                JsonSerializer.SerializeToUtf8Bytes(export, ExportJsonOptions),
+                JsonSerializer.SerializeToUtf8Bytes(export, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.CookbookExportDto>(ExportJsonOptions)),
                 "application/json",
                 fileName);
         }
@@ -427,7 +428,7 @@ public static class CookbookEndpoints
 
             if (!request.HasFormContentType)
             {
-                return Results.BadRequest(new { error = "Content-Type must be multipart/form-data" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Content-Type must be multipart/form-data" ));
             }
 
             var form = await request.ReadFormAsync();
@@ -435,13 +436,13 @@ public static class CookbookEndpoints
             var tenantExists = await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == tenantId);
             if (!tenantExists)
             {
-                return Results.BadRequest(new { error = $"Unknown tenant '{tenantId}'" });
+                return Results.BadRequest(new FoodUploadResponse( error: $"Unknown tenant '{tenantId}'" ));
             }
 
             var foodsFile = form.Files.GetFile("foods");
             if (foodsFile == null || foodsFile.Length == 0)
             {
-                return Results.BadRequest(new { error = "Food data file 'foods' is required" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Food data file 'foods' is required" ));
             }
 
             var wikiFile = form.Files.GetFile("wiki");

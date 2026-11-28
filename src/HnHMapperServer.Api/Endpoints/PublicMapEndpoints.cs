@@ -1,6 +1,7 @@
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -62,7 +63,7 @@ public static class PublicMapEndpoints
         var publicMap = await publicMapService.GetPublicMapAsync(slug);
         if (publicMap == null || !publicMap.IsActive)
         {
-            return Results.NotFound(new { error = "Public map not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
         }
 
         // Parse path: {zoom}/{x}_{y}.webp
@@ -139,7 +140,7 @@ public static class PublicMapEndpoints
         var bounds = await publicMapService.GetBoundsAsync(slug);
         if (bounds == null)
         {
-            return Results.NotFound(new { error = "Public map not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
         }
 
         return Results.Ok(bounds);
@@ -154,7 +155,7 @@ public static class PublicMapEndpoints
         var publicMap = await publicMapService.GetPublicMapAsync(slug);
         if (publicMap == null || !publicMap.IsActive)
         {
-            return Results.NotFound(new { error = "Public map not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
         }
 
         var gridStorage = configuration["GridStorage"] ?? "map";
@@ -177,17 +178,16 @@ public static class PublicMapEndpoints
         var maps = await publicMapService.GetActivePublicMapsAsync();
 
         // Return simplified list for public consumption
-        var result = maps.Select(m => new
-        {
-            m.Id,
-            m.Name,
-            Url = $"/public/{m.Id}",
-            m.MinX,
-            m.MaxX,
-            m.MinY,
-            m.MaxY,
-            HasBounds = m.MinX.HasValue && m.MaxX.HasValue && m.MinY.HasValue && m.MaxY.HasValue
-        });
+        var result = maps.Select(m => new ListActivePublicMapsItem(
+            Id: m.Id,
+            Name: m.Name,
+            Url: $"/public/{m.Id}",
+            MinX: m.MinX,
+            MaxX: m.MaxX,
+            MinY: m.MinY,
+            MaxY: m.MaxY,
+            HasBounds: m.MinX.HasValue && m.MaxX.HasValue && m.MinY.HasValue && m.MaxY.HasValue
+        ));
 
         return Results.Ok(result);
     }

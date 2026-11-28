@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using HnHMapperServer.Api.Services;
 using HnHMapperServer.Services.Interfaces;
 using HnHMapperServer.Services.Services;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.BackgroundServices;
 
@@ -86,14 +87,13 @@ public class ZoomTileProcessorService : BackgroundService
         try
         {
             var webClient = _httpClientFactory.CreateClient("Web");
-            var payload = requests.Select(r => new
-            {
-                tenantId = r.TenantId,
-                mapId = r.MapId,
-                baseX = r.BaseX,
-                baseY = r.BaseY
-            });
-            await webClient.PostAsJsonAsync("/internal/tile-cache/invalidate", payload, ct);
+            var payload = requests.Select(r => new ProcessBatchItem(
+                tenantId: r.TenantId,
+                mapId: r.MapId,
+                baseX: r.BaseX,
+                baseY: r.BaseY
+            ));
+            await webClient.PostAsJsonAsync("/internal/tile-cache/invalidate", payload, ApiJson.ClientTypeInfo<global::System.Collections.Generic.IEnumerable<global::HnHMapperServer.Api.Json.ProcessBatchItem>>(), cancellationToken: ct);
         }
         catch (Exception ex)
         {

@@ -5,6 +5,7 @@ using HnHMapperServer.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using HnHMapperServer.Core.Extensions;
 using HnHMapperServer.Core.Constants;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -55,7 +56,7 @@ public static class CustomMarkerEndpoints
         // mapId is required
         if (!mapId.HasValue)
         {
-            return Results.BadRequest(new { error = "mapId query parameter is required" });
+            return Results.BadRequest(new FoodUploadResponse( error: "mapId query parameter is required" ));
         }
 
         var username = context.User.Identity?.Name ?? string.Empty;
@@ -64,7 +65,7 @@ public static class CustomMarkerEndpoints
         try
         {
             var markers = await customMarkerService.GetByMapIdAsync(mapId.Value, username, isAdmin);
-            return Results.Json(markers);
+            return Results.Json(markers, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.CustomMarkerViewDto>>());
         }
         catch (Exception ex)
         {
@@ -93,10 +94,10 @@ public static class CustomMarkerEndpoints
             var marker = await customMarkerService.GetByIdAsync(id, username, isAdmin);
             if (marker == null)
             {
-                return Results.NotFound(new { error = $"Custom marker with ID {id} not found" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Custom marker with ID {id} not found" ));
             }
 
-            return Results.Json(marker);
+            return Results.Json(marker, ApiJson.WebTypeInfo<global::HnHMapperServer.Core.DTOs.CustomMarkerViewDto>());
         }
         catch (Exception ex)
         {
@@ -150,11 +151,11 @@ public static class CustomMarkerEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (InvalidOperationException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -209,7 +210,7 @@ public static class CustomMarkerEndpoints
         }
         catch (KeyNotFoundException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -217,7 +218,7 @@ public static class CustomMarkerEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -259,7 +260,7 @@ public static class CustomMarkerEndpoints
         }
         catch (KeyNotFoundException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -286,7 +287,7 @@ public static class CustomMarkerEndpoints
         try
         {
             var icons = await customMarkerService.GetAvailableIconsAsync();
-            return Results.Json(icons);
+            return Results.Json(icons, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<string>>());
         }
         catch (Exception ex)
         {

@@ -26,9 +26,7 @@ public class WebpDirtyBackstopTests : IDisposable
 
     public WebpDirtyBackstopTests()
     {
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
-            .Options;
+        var options = SqliteInMemory.CreateOptions();
         _db = new ApplicationDbContext(options);
 
         var mockTenantContext = new Mock<ITenantContextAccessor>();

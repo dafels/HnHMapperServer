@@ -7,7 +7,8 @@ using HnHMapperServer.Services.Alignment;
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
+using HnHMapperServer.Services.Json;
 
 namespace HnHMapperServer.Services.Services;
 
@@ -158,7 +159,7 @@ public class PublicMapAnalysisService : IPublicMapAnalysisService
 
         try
         {
-            return JsonSerializer.Deserialize<PublicMapAnalysisReportDto>(row.ReportJson, JsonOpts);
+            return JsonSerializer.Deserialize(row.ReportJson, ServicesJson.TypeInfo<global::HnHMapperServer.Core.DTOs.PublicMapAnalysisReportDto>(JsonOpts));
         }
         catch (Exception ex)
         {
@@ -189,7 +190,7 @@ public class PublicMapAnalysisService : IPublicMapAnalysisService
             EstZoom0TileCount = report.EstZoom0TileCount,
             EstTotalTileCount = report.EstTotalTileCount,
             WarningCount = report.WarningCount,
-            ReportJson = JsonSerializer.Serialize(report, JsonOpts),
+            ReportJson = JsonSerializer.Serialize(report, ServicesJson.TypeInfo<global::HnHMapperServer.Core.DTOs.PublicMapAnalysisReportDto>(JsonOpts)),
         });
         await _db.SaveChangesAsync(cancellationToken);
     }

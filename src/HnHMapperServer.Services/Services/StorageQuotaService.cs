@@ -4,6 +4,7 @@ using HnHMapperServer.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
+using HnHMapperServer.Services.Json;
 
 namespace HnHMapperServer.Services.Services;
 
@@ -79,7 +80,8 @@ public class StorageQuotaService : IStorageQuotaService
             .Where(t => t.Id == tenantId)
             .ExecuteUpdateAsync(s => s.SetProperty(
                 t => t.CurrentStorageMB,
-                t => t.CurrentStorageMB + sizeMB > 0 ? t.CurrentStorageMB + sizeMB : 0.0));
+                // 0.0, not 0: the query precompiler does not insert the int-to-double conversion C# does.
+                t => t.CurrentStorageMB + sizeMB > 0.0 ? t.CurrentStorageMB + sizeMB : 0.0));
 
         if (rows == 0)
         {
@@ -253,23 +255,22 @@ public class StorageQuotaService : IStorageQuotaService
         double totalSizeMB,
         int fileCount)
     {
-        var metadata = new
-        {
-            tenantId = tenantId,
-            calculatedAt = DateTime.UtcNow.ToString("O"),
-            totalSizeBytes = totalSizeBytes,
-            totalSizeMB = Math.Round(totalSizeMB, 2),
-            fileCount = fileCount
-        };
+        var metadata = new WriteStorageMetadataResponse(
+            tenantId: tenantId,
+            calculatedAt: DateTime.UtcNow.ToString("O"),
+            totalSizeBytes: totalSizeBytes,
+            totalSizeMB: Math.Round(totalSizeMB, 2),
+            fileCount: fileCount
+        );
 
         try
         {
             Directory.CreateDirectory(tenantDir);
             var metadataPath = Path.Combine(tenantDir, ".storage.json");
-            var json = JsonSerializer.Serialize(metadata, new JsonSerializerOptions
+            var json = JsonSerializer.Serialize(metadata, ServicesJson.TypeInfo<global::HnHMapperServer.Services.Json.WriteStorageMetadataResponse>(new JsonSerializerOptions
             {
                 WriteIndented = true
-            });
+            }));
 
             await File.WriteAllTextAsync(metadataPath, json);
 

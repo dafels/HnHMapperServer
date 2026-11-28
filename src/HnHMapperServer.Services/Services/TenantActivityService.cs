@@ -88,7 +88,7 @@ public class TenantActivityService : ITenantActivityService
                     .IgnoreQueryFilters()
                     .Where(t => t.Id == tenantId)
                     .ExecuteUpdateAsync(s => s
-                        .SetProperty(t => t.LastActivityAt, activityTime));
+                        .SetProperty(t => t.LastActivityAt, (DateTime?)activityTime));
             }
             catch (Exception ex)
             {

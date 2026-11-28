@@ -19,6 +19,9 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.18.0" />
     <!-- Same version Serilog.AspNetCore 10.0.0 resolves in Api/Web (no NU1605): SensitiveUrlRedactionEnricher -->
     <PackageReference Include="Serilog" Version="4.3.0" />
+    <!-- SerilogAppSettings configures these two sinks in code (no lookup by name). Same versions as above. -->
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
   </ItemGroup>
 
 </Project>

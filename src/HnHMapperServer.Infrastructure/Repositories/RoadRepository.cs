@@ -39,9 +39,10 @@ public class RoadRepository : IRoadRepository
     /// </summary>
     public async Task<List<Road>> GetByMapIdAsync(int mapId)
     {
+        var tenantId = _tenantContext.GetCurrentTenantId();
         return await _context.Roads
             .AsNoTracking()
-            .Where(r => r.MapId == mapId)
+            .Where(r => r.TenantId == tenantId && r.MapId == mapId)
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new Road
             {
@@ -62,9 +63,10 @@ public class RoadRepository : IRoadRepository
     /// </summary>
     public async Task<List<Road>> GetByCreatorAsync(string username)
     {
+        var tenantId = _tenantContext.GetCurrentTenantId();
         return await _context.Roads
             .AsNoTracking()
-            .Where(r => r.CreatedBy == username)
+            .Where(r => r.TenantId == tenantId && r.CreatedBy == username)
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new Road
             {
@@ -144,9 +146,10 @@ public class RoadRepository : IRoadRepository
     /// </summary>
     public async Task<bool> ExistsAsync(int id)
     {
+        var tenantId = _tenantContext.GetCurrentTenantId();
         return await _context.Roads
             .AsNoTracking()
-            .AnyAsync(r => r.Id == id);
+            .AnyAsync(r => r.TenantId == tenantId && r.Id == id);
     }
 
     /// <summary>

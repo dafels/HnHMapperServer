@@ -3,6 +3,7 @@ using HnHMapperServer.Core.DTOs;
 using HnHMapperServer.Services.Interfaces;
 using HnHMapperServer.Services.Services;
 using Microsoft.AspNetCore.Mvc;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -59,12 +60,12 @@ public static class TimerEndpoints
         // Validation
         if (string.IsNullOrWhiteSpace(dto.Title))
         {
-            return Results.BadRequest(new { error = "Title is required" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Title is required" ));
         }
 
         if (dto.ReadyAt <= DateTime.UtcNow)
         {
-            return Results.BadRequest(new { error = "ReadyAt must be in the future" });
+            return Results.BadRequest(new FoodUploadResponse( error: "ReadyAt must be in the future" ));
         }
 
         try
@@ -135,7 +136,7 @@ public static class TimerEndpoints
                     limit > 0 ? limit : 100);
             }
 
-            return Results.Json(timers);
+            return Results.Json(timers, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.TimerDto>>());
         }
         catch (Exception ex)
         {
@@ -160,13 +161,13 @@ public static class TimerEndpoints
             var timer = await timerService.GetByIdAsync(id);
             if (timer == null)
             {
-                return Results.NotFound(new { error = $"Timer {id} not found" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Timer {id} not found" ));
             }
 
             // Check authorization - user can only access timers in their tenant
-            // (tenant filter is already applied by EF Core global query filter)
+            // (GetByIdAsync only finds timers of the current tenant)
 
-            return Results.Json(timer);
+            return Results.Json(timer, ApiJson.WebTypeInfo<global::HnHMapperServer.Core.DTOs.TimerDto>());
         }
         catch (Exception ex)
         {
@@ -191,7 +192,7 @@ public static class TimerEndpoints
         // Validation
         if (dto.ReadyAt.HasValue && dto.ReadyAt.Value <= DateTime.UtcNow)
         {
-            return Results.BadRequest(new { error = "ReadyAt must be in the future" });
+            return Results.BadRequest(new FoodUploadResponse( error: "ReadyAt must be in the future" ));
         }
 
         try
@@ -199,7 +200,7 @@ public static class TimerEndpoints
             var timer = await timerService.UpdateAsync(id, dto, userId);
             if (timer == null)
             {
-                return Results.NotFound(new { error = $"Timer {id} not found or access denied" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Timer {id} not found or access denied" ));
             }
 
             // Broadcast SSE event
@@ -244,13 +245,13 @@ public static class TimerEndpoints
             var success = await timerService.DeleteAsync(id, userId);
             if (!success)
             {
-                return Results.NotFound(new { error = $"Timer {id} not found or access denied" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Timer {id} not found or access denied" ));
             }
 
             // Broadcast SSE event
             updateNotificationService.NotifyTimerDeleted(id);
 
-            return Results.Ok(new { success = true });
+            return Results.Ok(new MarkAsReadResponse( success: true ));
         }
         catch (Exception ex)
         {
@@ -276,7 +277,7 @@ public static class TimerEndpoints
             var success = await timerService.CompleteAsync(id, userId);
             if (!success)
             {
-                return Results.NotFound(new { error = $"Timer {id} not found or access denied" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Timer {id} not found or access denied" ));
             }
 
             // Broadcast SSE event (timer completed)
@@ -301,7 +302,7 @@ public static class TimerEndpoints
                 updateNotificationService.NotifyTimerCompleted(timerEvent);
             }
 
-            return Results.Ok(new { success = true });
+            return Results.Ok(new MarkAsReadResponse( success: true ));
         }
         catch (Exception ex)
         {
@@ -324,7 +325,7 @@ public static class TimerEndpoints
         try
         {
             var history = await timerService.GetHistoryAsync(tenantId, limit > 0 ? limit : 100);
-            return Results.Json(history);
+            return Results.Json(history, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.TimerHistoryDto>>());
         }
         catch (Exception ex)
         {
@@ -346,7 +347,7 @@ public static class TimerEndpoints
         try
         {
             var history = await timerService.GetMarkerHistoryAsync(markerId);
-            return Results.Json(history);
+            return Results.Json(history, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.TimerHistoryDto>>());
         }
         catch (Exception ex)
         {

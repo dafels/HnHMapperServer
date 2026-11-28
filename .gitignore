@@ -392,3 +392,6 @@ deploy/.env
 *.plan.md
 /NUL
 /src/HnHMapperServer.Api/nul
+
+# EF compiled model + precompiled queries for the Native AOT API (generated, see src/Directory.Build.props)
+**/AotGenerated/

@@ -35,9 +35,7 @@ public class CustomMarkerServiceTests : IDisposable
         mockHttpContextAccessor.Setup(x => x.HttpContext).Returns(httpContext);
 
         // Create in-memory database for testing
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
-            .Options;
+        var options = SqliteInMemory.CreateOptions();
 
         _dbContext = new ApplicationDbContext(options, mockHttpContextAccessor.Object);
 

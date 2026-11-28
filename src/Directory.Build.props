@@ -1,0 +1,18 @@
+<Project>
+
+  <!--
+    Native AOT build of the API (see src/HnHMapperServer.DesignTime/README.md).
+
+    The EF compiled model and the precompiled-query interceptors are generated into AotGenerated/ folders of
+    Infrastructure, Services and Api by scripts/ef-aot-generate.ps1 (the API Docker build runs the same steps).
+    They are never committed, and they only compile when HnHPrecompiledQueries=true - so a normal build, the tests
+    and the Web are unaffected by stale or missing generated files (Directory.Build.targets removes them: the SDK
+    adds its default **/*.cs items after this file). Any change to a file with a query invalidates its
+    interceptors: regenerate before building with HnHPrecompiledQueries=true.
+  -->
+  <PropertyGroup Condition="'$(HnHPrecompiledQueries)' == 'true'">
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Microsoft.EntityFrameworkCore.GeneratedInterceptors</InterceptorsNamespaces>
+    <DefineConstants>$(DefineConstants);HNH_PRECOMPILED_QUERIES</DefineConstants>
+  </PropertyGroup>
+
+</Project>

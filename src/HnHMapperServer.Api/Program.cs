@@ -22,6 +22,8 @@ using System.Text.Json;
 using System.Threading.RateLimiting;
 using HnHMapperServer.Core.Constants;
 using HnHMapperServer.Core.Enums;
+using HnHMapperServer.ServiceDefaults.Logging;
+using HnHMapperServer.Api.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -75,8 +77,11 @@ HnHMapperServer.Services.Services.ImageFormatPolicy.RestrictDecodingToPngAndWebp
 
 // Configure Serilog. Serilog:MinimumLevel is the ONLY level gate for Console, File and OTLP
 // (writeToProviders + ClearProviders make Logging:LogLevel inert) - see CLAUDE.md "Logging levels".
+// ReadFromAppSettings reads the same Serilog section as ReadFrom.Configuration did, without the assembly
+// scanning a Native AOT binary cannot do (ServiceDefaults/Logging/SerilogAppSettings). The Web still uses
+// ReadFrom.Configuration.
 builder.Host.UseSerilog((context, services, configuration) => configuration
-    .ReadFrom.Configuration(context.Configuration)
+    .ReadFromAppSettings(context.Configuration)
     .ReadFrom.Services(services)
     // LAST: FromLogContext + the root enricher that masks client tokens, invite codes and webhook tokens in
     // every property for all sinks (ServiceDefaults; a test checks this call stays last).
@@ -122,9 +127,19 @@ builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
         sqliteOptions.CommandTimeout(60); // 60 second timeout for long import operations
     });
 
-    // Disable EF Core command logging completely
     options.ConfigureWarnings(warnings =>
-        warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.CommandExecuted));
+    {
+        // Disable EF Core command logging completely
+        warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.CommandExecuted);
+
+        // Migrate() checks for model changes without a migration by building the design-time model, which a Native
+        // AOT binary cannot do ("Design-time DbContext operations are not supported"). The JIT build (development,
+        // tests, CI) keeps the check.
+        if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+        {
+            warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning);
+        }
+    });
 });
 
 // Enable WAL mode and set busy timeout on startup for better concurrency
@@ -307,6 +322,9 @@ builder.Services
         options.Password.RequiredLength = 6;
     })
     .AddEntityFrameworkStores<ApplicationDbContext>()
+    // Same stores with their queries in our code, so they are precompiled for the Native AOT build.
+    .AddUserStore<PrecompilableUserStore>()
+    .AddRoleStore<PrecompilableRoleStore>()
     .AddDefaultTokenProviders()
     .AddClaimsPrincipalFactory<HnHMapperServer.Infrastructure.Identity.TenantClaimsPrincipalFactory>();
 
@@ -540,12 +558,11 @@ builder.Services.AddRateLimiter(options =>
             ? retryAfterValue.TotalSeconds
             : (double?)null;
 
-        await context.HttpContext.Response.WriteAsJsonAsync(new
-        {
-            error = "RateLimitExceeded",
-            message = "Too many requests. Please try again later.",
-            retryAfter = retryAfter
-        }, cancellationToken: token);
+        await context.HttpContext.Response.WriteAsJsonAsync(new ProgramResponse(
+            error: "RateLimitExceeded",
+            message: "Too many requests. Please try again later.",
+            retryAfter: retryAfter
+        ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.ProgramResponse>(), cancellationToken: token);
     };
 });
 
@@ -604,6 +621,9 @@ if (enableCors)
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    // Source-generated metadata for every request/response type (the Native AOT build has no reflection-based JSON).
+    // First in the chain, so the JIT build serializes with the same metadata.
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, HnHMapperServer.Api.Json.ApiJsonContext.Default);
 });
 
 // Enable response compression (Brotli + Gzip) for API responses
@@ -634,6 +654,16 @@ app.Logger.LogInformation(
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+    // MigrationsArePresent: EF discovers migrations by reflection. If the Native AOT trimmer ever drops them
+    // (see NativeAot.rd.xml), Migrate() applies nothing and reports success - refuse to start instead.
+    if (!db.Database.GetMigrations().Any())
+    {
+        throw new InvalidOperationException(
+            "No EF Core migrations were found in HnHMapperServer.Infrastructure. In a Native AOT build this means " +
+            "they were trimmed away - check NativeAot.rd.xml.");
+    }
+
     db.Database.Migrate();
 
     // Seed Identity roles and optional bootstrap admin
@@ -658,7 +688,7 @@ using (var scope = app.Services.CreateScope())
 
     // Ensure default tenant exists before bootstrapping admin
     const string defaultTenantId = "default-tenant-1";
-    var defaultTenant = await db.Tenants.FindAsync(defaultTenantId);
+    var defaultTenant = await db.FindTenantAsync(defaultTenantId);
     if (defaultTenant == null)
     {
         defaultTenant = new TenantEntity
@@ -836,7 +866,7 @@ app.MapCookbookEndpoints(); // Cookbook food catalog (global) + superadmin impor
 // Public version endpoint - returns build information (no authentication required)
 app.MapGet("/version", (IBuildInfoProvider buildInfo) => 
 {
-    return Results.Json(buildInfo.Get("api"));
+    return Results.Json(buildInfo.Get("api"), ApiJson.WebTypeInfo<global::HnHMapperServer.Core.Models.BuildInfo>());
 }).AllowAnonymous();
 
 // Handle stray Identity UI redirects that may appear in logs/tools

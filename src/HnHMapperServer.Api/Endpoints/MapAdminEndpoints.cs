@@ -6,6 +6,7 @@ using HnHMapperServer.Infrastructure.Data;
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -58,25 +59,21 @@ public static class MapAdminEndpoints
         if (pageSize < 1) pageSize = 25;
         if (pageSize > 100) pageSize = 100;
 
-        // Build query with tenant filter
-        var query = db.Maps
+        // Tenant filter + optional search; static queries (count and page) so they can be precompiled.
+        var term = string.IsNullOrWhiteSpace(search) ? null : search;
+        var skip = (page - 1) * pageSize;
+
+        var totalCount = await db.Maps
             .AsNoTracking()
-            .Where(m => m.TenantId == tenantId);
+            .Where(m => m.TenantId == tenantId && (term == null || m.Name.Contains(term)))
+            .CountAsync();
 
-        // Apply search filter
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            query = query.Where(m => m.Name.Contains(search));
-        }
-
-        // Get total count
-        var totalCount = await query.CountAsync();
-
-        // Get paginated maps
-        var maps = await query
+        var maps = await db.Maps
+            .AsNoTracking()
+            .Where(m => m.TenantId == tenantId && (term == null || m.Name.Contains(term)))
             .OrderBy(m => m.Priority)
             .ThenBy(m => m.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip(skip)
             .Take(pageSize)
             .Select(m => new AdminMapDto
             {
@@ -120,19 +117,19 @@ public static class MapAdminEndpoints
         // Validate request
         if (string.IsNullOrWhiteSpace(request.Name))
         {
-            return Results.BadRequest(new { error = "Map name cannot be empty" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Map name cannot be empty" ));
         }
 
         if (request.Name.Length > 100)
         {
-            return Results.BadRequest(new { error = "Map name cannot exceed 100 characters" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Map name cannot exceed 100 characters" ));
         }
 
         // Get existing map (automatically tenant-scoped)
         var map = await mapRepository.GetMapAsync(mapId);
         if (map == null)
         {
-            return Results.NotFound(new { error = $"Map {mapId} not found" });
+            return Results.NotFound(new FoodUploadResponse( error: $"Map {mapId} not found" ));
         }
 
         var oldName = map.Name;
@@ -156,7 +153,7 @@ public static class MapAdminEndpoints
             NewValue = $"Name: {request.Name}"
         });
 
-        return Results.Ok(new { message = $"Map renamed to '{request.Name}'" });
+        return Results.Ok(new ChangePasswordResponse( message: $"Map renamed to '{request.Name}'" ));
     }
 
     /// <summary>
@@ -182,7 +179,7 @@ public static class MapAdminEndpoints
         var map = await mapRepository.GetMapAsync(mapId);
         if (map == null)
         {
-            return Results.NotFound(new { error = $"Map {mapId} not found" });
+            return Results.NotFound(new FoodUploadResponse( error: $"Map {mapId} not found" ));
         }
 
         var oldHidden = map.Hidden;
@@ -209,7 +206,7 @@ public static class MapAdminEndpoints
             NewValue = $"Hidden: {request.Hidden}, Priority: {request.Priority}"
         });
 
-        return Results.Ok(new { message = "Map settings updated" });
+        return Results.Ok(new ChangePasswordResponse( message: "Map settings updated" ));
     }
 
     /// <summary>
@@ -240,7 +237,7 @@ public static class MapAdminEndpoints
         var map = await mapRepository.GetMapAsync(mapId);
         if (map == null)
         {
-            return Results.NotFound(new { error = $"Map {mapId} not found" });
+            return Results.NotFound(new FoodUploadResponse( error: $"Map {mapId} not found" ));
         }
 
         var result = await mapDeletionService.DeleteMapAsync(tenantId, mapId);
@@ -273,7 +270,7 @@ public static class MapAdminEndpoints
         });
     }
 
-    private record DeleteMapResponse
+    internal record DeleteMapResponse
     {
         public required string Message { get; init; }
     }
@@ -301,7 +298,7 @@ public static class MapAdminEndpoints
         var map = await mapRepository.GetMapAsync(mapId);
         if (map == null)
         {
-            return Results.NotFound(new { error = $"Map {mapId} not found" });
+            return Results.NotFound(new FoodUploadResponse( error: $"Map {mapId} not found" ));
         }
 
         var oldX = map.DefaultStartX;
@@ -328,8 +325,8 @@ public static class MapAdminEndpoints
             NewValue = $"DefaultStartX: {request.X}, DefaultStartY: {request.Y}"
         });
 
-        return Results.Ok(new { message = "Map default position updated" });
+        return Results.Ok(new ChangePasswordResponse( message: "Map default position updated" ));
     }
 
-    private record UpdateDefaultPositionRequest(int? X, int? Y);
+    internal record UpdateDefaultPositionRequest(int? X, int? Y);
 }

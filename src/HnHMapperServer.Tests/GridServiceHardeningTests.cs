@@ -44,9 +44,7 @@ public class GridServiceHardeningTests : IDisposable
         var mockHttpContextAccessor = new Mock<IHttpContextAccessor>();
         mockHttpContextAccessor.Setup(x => x.HttpContext).Returns(httpContext);
 
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
-            .Options;
+        var options = SqliteInMemory.CreateOptions();
 
         _dbContext = new ApplicationDbContext(options, mockHttpContextAccessor.Object);
 

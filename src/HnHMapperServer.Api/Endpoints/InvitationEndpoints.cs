@@ -8,6 +8,7 @@ using HnHMapperServer.Services.Interfaces;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -72,8 +73,8 @@ public static class InvitationEndpoints
             logger.LogInformation("Invite redemption refused for user {UserId}: {Error}", user.Id, result.Error);
             var error = result.Error ?? "Invitation is invalid or expired";
             return error.Contains("not active", StringComparison.OrdinalIgnoreCase) || error.Contains("not found", StringComparison.OrdinalIgnoreCase)
-                ? Results.BadRequest(new { error })
-                : Results.Conflict(new { error });
+                ? Results.BadRequest(new FoodUploadResponse( error: error ))
+                : Results.Conflict(new FoodUploadResponse( error: error ));
         }
 
         return Results.Ok(new RedeemInvitationResultDto
@@ -108,9 +109,11 @@ public static class InvitationEndpoints
         // SuperAdmins may create links for any tenant; everyone else must be a TenantAdmin of this one (DB truth, not just claims)
         if (!context.User.IsInRole(AuthorizationConstants.Roles.SuperAdmin))
         {
+            var userId = user.Id;
+            var adminRole = TenantRole.TenantAdmin.ToString();
             var isAdminHere = await db.TenantUsers
                 .IgnoreQueryFilters()
-                .AnyAsync(tu => tu.TenantId == tenantId && tu.UserId == user.Id && tu.JoinedAt != default && tu.RoleString == TenantRole.TenantAdmin.ToString());
+                .AnyAsync(tu => tu.TenantId == tenantId && tu.UserId == userId && tu.JoinedAt != DateTime.MinValue && tu.RoleString == adminRole);
             if (!isAdminHere)
             {
                 logger.LogWarning("User {Username} is not a TenantAdmin of tenant {TenantId}", username, tenantId);
@@ -119,7 +122,7 @@ public static class InvitationEndpoints
         }
 
         if (request?.Preset != null && !InvitationPresets.IsKnown(request.Preset))
-            return Results.BadRequest(new { error = "Unknown access preset" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Unknown access preset" ));
 
         try
         {
@@ -141,12 +144,12 @@ public static class InvitationEndpoints
         catch (ArgumentException ex)
         {
             logger.LogWarning(ex, "Failed to create invitation for tenant {TenantId}", tenantId);
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (InvalidOperationException ex)
         {
             logger.LogWarning(ex, "Tenant {TenantId} is not active", tenantId);
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
     }
 
@@ -188,17 +191,17 @@ public static class InvitationEndpoints
                 EntityId = invitationId.ToString()
             });
 
-            return Results.Ok(new { message = "Invitation revoked successfully" });
+            return Results.Ok(new ChangePasswordResponse( message: "Invitation revoked successfully" ));
         }
         catch (ArgumentException ex)
         {
             logger.LogWarning(ex, "Invitation {InvitationId} not found for tenant {TenantId}", invitationId, tenantId);
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (InvalidOperationException ex)
         {
             logger.LogWarning(ex, "Cannot revoke invitation {InvitationId}", invitationId);
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
     }
 

@@ -92,9 +92,13 @@ public class AuthSettingsStore : IAuthSettingsStore
 
         await EnsureGlobalTenantAsync(cancellationToken);
 
+        // Locals, and a List rather than the static array: the query precompiler cannot read static fields, and
+        // Contains on an array binds to the span overload it cannot translate.
+        var globalTenantId = GlobalTenantId;
+        List<string> keys = [.. AllKeys];
         var rows = await _db.Config
             .IgnoreQueryFilters()
-            .Where(c => c.TenantId == GlobalTenantId && AllKeys.Contains(c.Key))
+            .Where(c => c.TenantId == globalTenantId && keys.Contains(c.Key))
             .ToDictionaryAsync(c => c.Key, cancellationToken);
 
         Upsert(rows, KeySelfRegistration, next.SelfRegistrationEnabled.ToString());
@@ -169,9 +173,11 @@ public class AuthSettingsStore : IAuthSettingsStore
 
     private async Task<AuthSettings> LoadAsync(CancellationToken cancellationToken)
     {
+        var globalTenantId = GlobalTenantId;
+        List<string> keys = [.. AllKeys];
         var rows = await _db.Config
             .IgnoreQueryFilters()
-            .Where(c => c.TenantId == GlobalTenantId && AllKeys.Contains(c.Key))
+            .Where(c => c.TenantId == globalTenantId && keys.Contains(c.Key))
             .ToDictionaryAsync(c => c.Key, c => c.Value, cancellationToken);
 
         // Deployment configuration supplies the defaults for anything not saved through the UI yet

@@ -5,7 +5,8 @@ using HnHMapperServer.Core.DTOs;
 using HnHMapperServer.Infrastructure.Data;
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
+using HnHMapperServer.Services.Json;
 
 namespace HnHMapperServer.Services.Services;
 
@@ -105,7 +106,7 @@ public class CookbookNotificationService : ICookbookNotificationService
                     MergeIntoDigest(existingData, newFoods, contributorName, newVariantCount, now);
                     existing.Title = BuildTitle(existingData);
                     existing.Message = BuildMessage(existingData);
-                    existing.ActionData = JsonSerializer.Serialize(existingData, ActionDataJson);
+                    existing.ActionData = JsonSerializer.Serialize(existingData, ServicesJson.TypeInfo<global::HnHMapperServer.Core.DTOs.CookbookNotificationActionData>(ActionDataJson));
                     existing.CreatedAt = now; // floats to the top of the bell and slides the merge window
                     existing.ExpiresAt = now + Expiry;
                     await _db.SaveChangesAsync(ct);
@@ -129,7 +130,7 @@ public class CookbookNotificationService : ICookbookNotificationService
                         Title = BuildTitle(data),
                         Message = BuildMessage(data),
                         ActionType = NavigateActionType,
-                        ActionData = JsonSerializer.Serialize(data, ActionDataJson),
+                        ActionData = JsonSerializer.Serialize(data, ServicesJson.TypeInfo<global::HnHMapperServer.Core.DTOs.CookbookNotificationActionData>(ActionDataJson)),
                         Priority = "Normal",
                         ExpiresAt = now + Expiry
                     });
@@ -160,7 +161,7 @@ public class CookbookNotificationService : ICookbookNotificationService
 
         try
         {
-            var data = JsonSerializer.Deserialize<CookbookNotificationActionData>(json, ActionDataJson);
+            var data = JsonSerializer.Deserialize(json, ServicesJson.TypeInfo<global::HnHMapperServer.Core.DTOs.CookbookNotificationActionData>(ActionDataJson));
             return data != null && data.SchemaVersion <= CookbookNotificationActionData.CurrentSchemaVersion
                 ? data
                 : null;

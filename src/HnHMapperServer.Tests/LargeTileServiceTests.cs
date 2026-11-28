@@ -49,9 +49,7 @@ public class LargeTileServiceTests : IDisposable
         _gridStorage = Path.Combine(Path.GetTempPath(), $"hnh-largetile-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_gridStorage);
 
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
-            .Options;
+        var options = SqliteInMemory.CreateOptions();
         _db = new ApplicationDbContext(options);
 
         var configuration = new ConfigurationBuilder()

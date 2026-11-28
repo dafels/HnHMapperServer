@@ -2,6 +2,7 @@ using HnHMapperServer.Core.Enums;
 using HnHMapperServer.Services.Services;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Middleware;
 
@@ -46,7 +47,7 @@ public class TenantContextMiddleware
                 {
                     OnRejected(context, ClientTokenRejectionReason.MalformedToken, string.Empty, tokenHash: null, attributable: false);
                     context.Response.StatusCode = 401;
-                    await context.Response.WriteAsJsonAsync(new { error = "Invalid token format. Tokens must include tenant prefix." });
+                    await context.Response.WriteAsJsonAsync(new FoodUploadResponse( error: "Invalid token format. Tokens must include tenant prefix." ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>());
                     return;
                 }
 
@@ -58,7 +59,7 @@ public class TenantContextMiddleware
                     OnRejected(context, validation.Rejection!.Value, extractedTenantId, validation.TokenHash,
                         attributable: validation.TenantExists && ClientToken.IsCanonicalSecret(secret));
                     context.Response.StatusCode = 401;
-                    await context.Response.WriteAsJsonAsync(new { error = "Invalid token" });
+                    await context.Response.WriteAsJsonAsync(new FoodUploadResponse( error: "Invalid token" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>());
                     return;
                 }
 

@@ -4,6 +4,7 @@ using HnHMapperServer.Core.DTOs;
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -113,7 +114,7 @@ public static class NotificationEndpoints
                     if (notification.TenantId == tenantId &&
                         (notification.UserId == null || notification.UserId == userId))
                     {
-                        var json = JsonSerializer.Serialize(notification, SseJsonOptions);
+                        var json = JsonSerializer.Serialize(notification, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.NotificationEventDto>(SseJsonOptions));
                         await context.Response.WriteAsync($"event: notificationCreated\ndata: {json}\n\n");
                         sentData = true;
                     }
@@ -124,7 +125,7 @@ public static class NotificationEndpoints
                     if (notification.TenantId == tenantId &&
                         (notification.UserId == null || notification.UserId == userId))
                     {
-                        var json = JsonSerializer.Serialize(notification, SseJsonOptions);
+                        var json = JsonSerializer.Serialize(notification, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.NotificationEventDto>(SseJsonOptions));
                         await context.Response.WriteAsync($"event: notificationUpdated\ndata: {json}\n\n");
                         sentData = true;
                     }
@@ -133,14 +134,14 @@ public static class NotificationEndpoints
                 // Read/dismiss events are id-only (same contract as /map/updates)
                 while (read.TryRead(out var readId))
                 {
-                    var json = JsonSerializer.Serialize(new { Id = readId }, SseJsonOptions);
+                    var json = JsonSerializer.Serialize(new WatchGridUpdatesResponse3( Id: readId ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(SseJsonOptions));
                     await context.Response.WriteAsync($"event: notificationRead\ndata: {json}\n\n");
                     sentData = true;
                 }
 
                 while (dismissed.TryRead(out var dismissedId))
                 {
-                    var json = JsonSerializer.Serialize(new { Id = dismissedId }, SseJsonOptions);
+                    var json = JsonSerializer.Serialize(new WatchGridUpdatesResponse3( Id: dismissedId ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(SseJsonOptions));
                     await context.Response.WriteAsync($"event: notificationDismissed\ndata: {json}\n\n");
                     sentData = true;
                 }
@@ -192,7 +193,7 @@ public static class NotificationEndpoints
                 includeRead,
                 limit > 0 ? limit : 50);
 
-            return Results.Json(notifications);
+            return Results.Json(notifications, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.NotificationDto>>());
         }
         catch (Exception ex)
         {
@@ -217,7 +218,7 @@ public static class NotificationEndpoints
             var notification = await notificationService.GetByIdAsync(id);
             if (notification == null)
             {
-                return Results.NotFound(new { error = $"Notification {id} not found" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Notification {id} not found" ));
             }
 
             // Check authorization - user can only access their own notifications
@@ -226,7 +227,7 @@ public static class NotificationEndpoints
                 return Results.Forbid();
             }
 
-            return Results.Json(notification);
+            return Results.Json(notification, ApiJson.WebTypeInfo<global::HnHMapperServer.Core.DTOs.NotificationDto>());
         }
         catch (Exception ex)
         {
@@ -248,7 +249,7 @@ public static class NotificationEndpoints
         try
         {
             var count = await notificationService.GetUnreadCountAsync(userId);
-            return Results.Json(new { count });
+            return Results.Json(new GetUnreadCountResponse( count: count ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GetUnreadCountResponse>());
         }
         catch (Exception ex)
         {
@@ -274,13 +275,13 @@ public static class NotificationEndpoints
             var success = await notificationService.MarkAsReadAsync(id, userId);
             if (!success)
             {
-                return Results.NotFound(new { error = $"Notification {id} not found or access denied" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Notification {id} not found or access denied" ));
             }
 
             // Broadcast SSE event
             updateNotificationService.NotifyNotificationRead(id);
 
-            return Results.Ok(new { success = true });
+            return Results.Ok(new MarkAsReadResponse( success: true ));
         }
         catch (Exception ex)
         {
@@ -302,7 +303,7 @@ public static class NotificationEndpoints
         try
         {
             var count = await notificationService.MarkAllAsReadAsync(userId);
-            return Results.Ok(new { count });
+            return Results.Ok(new GetUnreadCountResponse( count: count ));
         }
         catch (Exception ex)
         {
@@ -328,13 +329,13 @@ public static class NotificationEndpoints
             var success = await notificationService.DismissAsync(id, userId);
             if (!success)
             {
-                return Results.NotFound(new { error = $"Notification {id} not found or access denied" });
+                return Results.NotFound(new FoodUploadResponse( error: $"Notification {id} not found or access denied" ));
             }
 
             // Broadcast SSE event
             updateNotificationService.NotifyNotificationDismissed(id);
 
-            return Results.Ok(new { success = true });
+            return Results.Ok(new MarkAsReadResponse( success: true ));
         }
         catch (Exception ex)
         {
@@ -356,7 +357,7 @@ public static class NotificationEndpoints
         try
         {
             var count = await notificationService.DeleteAllReadAsync(userId);
-            return Results.Ok(new { count });
+            return Results.Ok(new GetUnreadCountResponse( count: count ));
         }
         catch (Exception ex)
         {

@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- Generated EF code (see Directory.Build.props) compiles only into the precompiled-queries / Native AOT build. -->
+  <ItemGroup Condition="'$(HnHPrecompiledQueries)' != 'true'">
+    <Compile Remove="AotGenerated/**" />
+  </ItemGroup>
+
+</Project>

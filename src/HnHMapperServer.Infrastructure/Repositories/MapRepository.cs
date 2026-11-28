@@ -30,8 +30,10 @@ public class MapRepository : IMapRepository
 
     public async Task<List<MapInfo>> GetAllMapsAsync()
     {
+        var tenantId = _tenantContext.GetCurrentTenantId();
         var entities = await _context.Maps
             .AsNoTracking()
+            .Where(m => m.TenantId == tenantId)
             .OrderBy(m => m.Priority)
             .ThenBy(m => m.Id)
             .ToListAsync();
@@ -100,13 +102,11 @@ public class MapRepository : IMapRepository
         // Explicit tenant filtering for defense-in-depth to prevent cross-tenant data leakage
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.Maps.AsNoTracking();
-
         // If tenant context is available, filter by tenant
         if (!string.IsNullOrEmpty(currentTenantId))
         {
             // Get all maps with their tile counts, with explicit tenant filtering on subqueries
-            var allMaps = await query
+            var allMaps = await _context.Maps.AsNoTracking()
                 .Where(m => m.TenantId == currentTenantId)
                 .Select(m => new
                 {

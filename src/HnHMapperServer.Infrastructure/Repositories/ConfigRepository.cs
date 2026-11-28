@@ -19,10 +19,11 @@ public class ConfigRepository : IConfigRepository
     public async Task<Config> GetConfigAsync()
     {
         var config = new Config();
+        var tenantId = _tenantContext.GetCurrentTenantId();
 
         // Title is tenant-scoped
         var titleEntity = await _context.Config
-            .FirstOrDefaultAsync(c => c.Key == "title");
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Key == "title");
         if (titleEntity != null)
             config.Title = titleEntity.Value;
 
@@ -31,23 +32,23 @@ public class ConfigRepository : IConfigRepository
 
         // DefaultHide is tenant-scoped
         var defaultHideEntity = await _context.Config
-            .FirstOrDefaultAsync(c => c.Key == "defaultHide");
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Key == "defaultHide");
         config.DefaultHide = defaultHideEntity != null;
 
         // MainMap is tenant-scoped
         var mainMapEntity = await _context.Config
-            .FirstOrDefaultAsync(c => c.Key == "mainMap");
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Key == "mainMap");
         if (mainMapEntity != null && int.TryParse(mainMapEntity.Value, out var mainMapId))
             config.MainMapId = mainMapId;
 
         // AllowGridUpdates is tenant-scoped (default true if not set)
         var allowGridUpdatesEntity = await _context.Config
-            .FirstOrDefaultAsync(c => c.Key == "allowGridUpdates");
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Key == "allowGridUpdates");
         config.AllowGridUpdates = allowGridUpdatesEntity == null || allowGridUpdatesEntity.Value == "true";
 
         // AllowNewMaps is tenant-scoped (default true if not set)
         var allowNewMapsEntity = await _context.Config
-            .FirstOrDefaultAsync(c => c.Key == "allowNewMaps");
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Key == "allowNewMaps");
         config.AllowNewMaps = allowNewMapsEntity == null || allowNewMapsEntity.Value == "true";
 
         return config;
@@ -116,7 +117,7 @@ public class ConfigRepository : IConfigRepository
         // The PRIMARY KEY is (Key, TenantId), so each tenant can have their own config
         var currentTenantId = _tenantContext.GetRequiredTenantId();
 
-        // Check if config key exists for current tenant (uses global query filter automatically)
+        // Check if config key exists for current tenant
         var existing = await _context.Config
             .FirstOrDefaultAsync(c => c.Key == key && c.TenantId == currentTenantId);
 

@@ -1,0 +1,16 @@
+# Build outputs and generated code never go into an image build context: the images restore, generate
+# (scripts/ef-aot-generate.sh) and build everything themselves, for Linux.
+**/bin/
+**/obj/
+**/AotGenerated/
+**/node_modules/
+.git/
+.vs/
+.vscode/
+.idea/
+.claude/
+src/map/
+map/
+*.db
+*.db-shm
+*.db-wal

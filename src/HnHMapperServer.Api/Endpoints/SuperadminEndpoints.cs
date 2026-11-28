@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text.Json;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -323,7 +324,7 @@ public static class SuperadminEndpoints
 
         if (tenant == null)
         {
-            return Results.NotFound(new { error = "Tenant not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
         }
 
         var userCount = await db.TenantUsers
@@ -418,7 +419,7 @@ public static class SuperadminEndpoints
         catch (ArgumentException ex)
         {
             logger.LogWarning(ex, "Failed to update tenant {TenantId}", tenantId);
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -441,7 +442,7 @@ public static class SuperadminEndpoints
     {
         if (dto.StorageQuotaMB < 0)
         {
-            return Results.BadRequest(new { error = "Storage quota must be non-negative" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Storage quota must be non-negative" ));
         }
 
         var tenant = await db.Tenants
@@ -450,7 +451,7 @@ public static class SuperadminEndpoints
 
         if (tenant == null)
         {
-            return Results.NotFound(new { error = "Tenant not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
         }
 
         var oldQuota = tenant.StorageQuotaMB;
@@ -469,16 +470,15 @@ public static class SuperadminEndpoints
             Action = "UpdateStorageQuota",
             EntityType = "Tenant",
             EntityId = tenantId,
-            OldValue = JsonSerializer.Serialize(new { storageQuotaMB = oldQuota }),
-            NewValue = JsonSerializer.Serialize(new { storageQuotaMB = dto.StorageQuotaMB })
+            OldValue = JsonSerializer.Serialize(new UpdateStorageQuotaResponse( storageQuotaMB: oldQuota ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.UpdateStorageQuotaResponse>()),
+            NewValue = JsonSerializer.Serialize(new UpdateStorageQuotaResponse( storageQuotaMB: dto.StorageQuotaMB ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.UpdateStorageQuotaResponse>())
         });
 
-        return Results.Ok(new
-        {
-            message = "Storage quota updated successfully",
-            oldQuota = oldQuota,
-            newQuota = dto.StorageQuotaMB
-        });
+        return Results.Ok(new UpdateStorageQuotaResponse2(
+            message: "Storage quota updated successfully",
+            oldQuota: oldQuota,
+            newQuota: dto.StorageQuotaMB
+        ));
     }
 
     /// <summary>
@@ -500,7 +500,7 @@ public static class SuperadminEndpoints
 
         if (tenant == null)
         {
-            return Results.NotFound(new { error = "Tenant not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
         }
 
         var oldStatus = tenant.IsActive;
@@ -520,16 +520,15 @@ public static class SuperadminEndpoints
             Action = dto.IsActive ? "ActivateTenant" : "SuspendTenant",
             EntityType = "Tenant",
             EntityId = tenantId,
-            OldValue = JsonSerializer.Serialize(new { isActive = oldStatus }),
-            NewValue = JsonSerializer.Serialize(new { isActive = dto.IsActive })
+            OldValue = JsonSerializer.Serialize(new UpdateTenantStatusResponse( isActive: oldStatus ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.UpdateTenantStatusResponse>()),
+            NewValue = JsonSerializer.Serialize(new UpdateTenantStatusResponse( isActive: dto.IsActive ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.UpdateTenantStatusResponse>())
         });
 
-        return Results.Ok(new
-        {
-            message = $"Tenant {action} successfully",
-            tenantId = tenantId,
-            isActive = dto.IsActive
-        });
+        return Results.Ok(new UpdateTenantStatusResponse2(
+            message: $"Tenant {action} successfully",
+            tenantId: tenantId,
+            isActive: dto.IsActive
+        ));
     }
 
     /// <summary>
@@ -660,7 +659,7 @@ public static class SuperadminEndpoints
                 isGlobalKey ? "GLOBAL" : "tenant",
                 key,
                 dto.Value);
-            return Results.Ok(new { key, value = dto.Value });
+            return Results.Ok(new UpdateConfigResponse( key: key, value: dto.Value ));
         }
         catch (Exception ex)
         {
@@ -693,7 +692,7 @@ public static class SuperadminEndpoints
             if (tenantUser == null)
             {
                 logger.LogWarning("TenantUser not found: TenantId={TenantId}, UserId={UserId}", tenantId, userId);
-                return Results.NotFound(new { error = "User not found in this tenant" });
+                return Results.NotFound(new FoodUploadResponse( error: "User not found in this tenant" ));
             }
 
             // Get old permissions for audit log
@@ -723,12 +722,12 @@ public static class SuperadminEndpoints
                 Action = "SuperAdminUpdatedUserPermissions",
                 EntityType = "TenantUser",
                 EntityId = userId,
-                OldValue = JsonSerializer.Serialize(oldPermissions),
-                NewValue = JsonSerializer.Serialize(dto.Permissions)
+                OldValue = JsonSerializer.Serialize(oldPermissions, ApiJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.Enums.Permission>>()),
+                NewValue = JsonSerializer.Serialize(dto.Permissions, ApiJson.TypeInfo<global::System.Collections.Generic.List<string>>())
             });
 
             logger.LogInformation("SuperAdmin updated permissions for user {UserId} in tenant {TenantId}", userId, tenantId);
-            return Results.Ok(new { message = "Permissions updated successfully" });
+            return Results.Ok(new ChangePasswordResponse( message: "Permissions updated successfully" ));
         }
         catch (Exception ex)
         {
@@ -755,7 +754,7 @@ public static class SuperadminEndpoints
             // Validate role
             if (dto.Role != TenantRole.TenantAdmin.ToClaimValue() && dto.Role != TenantRole.TenantUser.ToClaimValue())
             {
-                return Results.BadRequest(new { error = "Role must be either 'TenantAdmin' or 'TenantUser'" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Role must be either 'TenantAdmin' or 'TenantUser'" ));
             }
 
             // Find tenant user
@@ -766,7 +765,7 @@ public static class SuperadminEndpoints
             if (tenantUser == null)
             {
                 logger.LogWarning("TenantUser not found: TenantId={TenantId}, UserId={UserId}", tenantId, userId);
-                return Results.NotFound(new { error = "User not found in this tenant" });
+                return Results.NotFound(new FoodUploadResponse( error: "User not found in this tenant" ));
             }
 
             var oldRole = tenantUser.Role;
@@ -774,7 +773,7 @@ public static class SuperadminEndpoints
             // Check if role is already the same
             if (oldRole.ToClaimValue() == dto.Role)
             {
-                return Results.Ok(new { message = "User already has this role" });
+                return Results.Ok(new ChangePasswordResponse( message: "User already has this role" ));
             }
 
             // Update role
@@ -796,7 +795,7 @@ public static class SuperadminEndpoints
 
             logger.LogInformation("SuperAdmin changed role for user {UserId} in tenant {TenantId}: {OldRole} -> {NewRole}",
                 userId, tenantId, oldRole, dto.Role);
-            return Results.Ok(new { message = $"User role changed to {dto.Role}" });
+            return Results.Ok(new ChangePasswordResponse( message: $"User role changed to {dto.Role}" ));
         }
         catch (Exception ex)
         {
@@ -823,7 +822,7 @@ public static class SuperadminEndpoints
             // Validate password
             if (string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 6)
             {
-                return Results.BadRequest(new { error = "Password must be at least 6 characters long" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Password must be at least 6 characters long" ));
             }
 
             // Find user
@@ -831,7 +830,7 @@ public static class SuperadminEndpoints
             if (user == null)
             {
                 logger.LogWarning("User not found: UserId={UserId}", userId);
-                return Results.NotFound(new { error = "User not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "User not found" ));
             }
 
             // Remove old password and set new one
@@ -842,7 +841,7 @@ public static class SuperadminEndpoints
             {
                 var errors = string.Join(", ", result.Errors.Select(e => e.Description));
                 logger.LogWarning("Failed to reset password for user {UserId}: {Errors}", userId, errors);
-                return Results.BadRequest(new { error = "Failed to reset password", details = errors });
+                return Results.BadRequest(new ErrorDetailsResponse(error: "Failed to reset password", details: errors));
             }
 
             // Log audit entry
@@ -860,7 +859,7 @@ public static class SuperadminEndpoints
 
             logger.LogInformation("SuperAdmin reset password for user {UserId} ({Username}) in tenant {TenantId}",
                 userId, user.UserName, tenantId);
-            return Results.Ok(new { message = "Password reset successfully" });
+            return Results.Ok(new ChangePasswordResponse( message: "Password reset successfully" ));
         }
         catch (Exception ex)
         {
@@ -893,7 +892,7 @@ public static class SuperadminEndpoints
             if (tenantUser == null)
             {
                 logger.LogWarning("TenantUser not found: TenantId={TenantId}, UserId={UserId}", tenantId, userId);
-                return Results.NotFound(new { error = "User not found in this tenant" });
+                return Results.NotFound(new FoodUploadResponse( error: "User not found in this tenant" ));
             }
 
             // Get user for audit log
@@ -934,7 +933,7 @@ public static class SuperadminEndpoints
 
             logger.LogInformation("SuperAdmin removed user {UserId} ({Username}) from tenant {TenantId}",
                 userId, username, tenantId);
-            return Results.Ok(new { message = "User removed from tenant successfully" });
+            return Results.Ok(new ChangePasswordResponse( message: "User removed from tenant successfully" ));
         }
         catch (Exception ex)
         {
@@ -953,8 +952,8 @@ public static class SuperadminEndpoints
     {
         try
         {
-            // Get all users
-            var allUsers = await userManager.Users.ToListAsync();
+            // Get all users (the DbSet, not userManager.Users: Identity's IQueryable is not precompilable)
+            var allUsers = await db.Users.ToListAsync();
 
             // Get all user IDs that have tenant assignments
             var assignedUserIds = await db.TenantUsers
@@ -966,13 +965,12 @@ public static class SuperadminEndpoints
             // Filter to users without any tenant
             var unassignedUsers = allUsers
                 .Where(u => !assignedUserIds.Contains(u.Id))
-                .Select(u => new
-                {
-                    userId = u.Id,
-                    username = u.UserName,
-                    discordName = u.DiscordName,
-                    registeredAt = u.CreatedAt
-                })
+                .Select(u => new GetUnassignedUsersItem(
+                    userId: u.Id,
+                    username: u.UserName,
+                    discordName: u.DiscordName,
+                    registeredAt: u.CreatedAt
+                ))
                 .ToList();
 
             return Results.Ok(unassignedUsers);
@@ -1000,14 +998,14 @@ public static class SuperadminEndpoints
         {
             var user = await userManager.FindByIdAsync(userId);
             if (user == null)
-                return Results.NotFound(new { error = "User not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "User not found" ));
 
             var hasAssignments = await db.TenantUsers
                 .IgnoreQueryFilters()
                 .AnyAsync(tu => tu.UserId == userId);
 
             if (hasAssignments)
-                return Results.Conflict(new { error = "User has tenant assignments. Remove from all tenants first." });
+                return Results.Conflict(new FoodUploadResponse( error: "User has tenant assignments. Remove from all tenants first." ));
 
             // Defensive cleanup: drop any orphan tokens (shouldn't exist for unassigned users, but be safe)
             var orphanTokens = await db.Tokens
@@ -1044,7 +1042,7 @@ public static class SuperadminEndpoints
 
             logger.LogInformation("SuperAdmin {Admin} deleted unassigned user {UserId} ({Username})",
                 adminUsername, userId, username);
-            return Results.Ok(new { message = "User deleted" });
+            return Results.Ok(new ChangePasswordResponse( message: "User deleted" ));
         }
         catch (Exception ex)
         {
@@ -1102,13 +1100,13 @@ public static class SuperadminEndpoints
             var user = await userManager.FindByIdAsync(userId);
             if (user == null)
             {
-                return Results.NotFound(new { error = "User not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "User not found" ));
             }
 
             // Check if already SuperAdmin
             if (await userManager.IsInRoleAsync(user, "SuperAdmin"))
             {
-                return Results.BadRequest(new { error = "User is already a SuperAdmin" });
+                return Results.BadRequest(new FoodUploadResponse( error: "User is already a SuperAdmin" ));
             }
 
             // Grant SuperAdmin role
@@ -1117,7 +1115,7 @@ public static class SuperadminEndpoints
             {
                 var errors = string.Join(", ", result.Errors.Select(e => e.Description));
                 logger.LogWarning("Failed to grant SuperAdmin to user {UserId}: {Errors}", userId, errors);
-                return Results.BadRequest(new { error = "Failed to grant SuperAdmin role", details = errors });
+                return Results.BadRequest(new ErrorDetailsResponse(error: "Failed to grant SuperAdmin role", details: errors));
             }
 
             // Log audit entry
@@ -1137,7 +1135,7 @@ public static class SuperadminEndpoints
             logger.LogWarning("SuperAdmin {AdminUsername} granted SuperAdmin role to user {UserId} ({Username})",
                 adminUsername, userId, user.UserName);
 
-            return Results.Ok(new { message = $"SuperAdmin role granted to {user.UserName}" });
+            return Results.Ok(new ChangePasswordResponse( message: $"SuperAdmin role granted to {user.UserName}" ));
         }
         catch (Exception ex)
         {
@@ -1163,27 +1161,27 @@ public static class SuperadminEndpoints
             var user = await userManager.FindByIdAsync(userId);
             if (user == null)
             {
-                return Results.NotFound(new { error = "User not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "User not found" ));
             }
 
             // Check if user is SuperAdmin
             if (!await userManager.IsInRoleAsync(user, "SuperAdmin"))
             {
-                return Results.BadRequest(new { error = "User is not a SuperAdmin" });
+                return Results.BadRequest(new FoodUploadResponse( error: "User is not a SuperAdmin" ));
             }
 
             // Safety: Cannot revoke own SuperAdmin role
             var currentUserId = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId == currentUserId)
             {
-                return Results.BadRequest(new { error = "Cannot revoke your own SuperAdmin role" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Cannot revoke your own SuperAdmin role" ));
             }
 
             // Safety: Must leave at least one SuperAdmin
             var allSuperAdmins = await userManager.GetUsersInRoleAsync("SuperAdmin");
             if (allSuperAdmins.Count <= 1)
             {
-                return Results.BadRequest(new { error = "Cannot revoke the last SuperAdmin. At least one SuperAdmin must remain." });
+                return Results.BadRequest(new FoodUploadResponse( error: "Cannot revoke the last SuperAdmin. At least one SuperAdmin must remain." ));
             }
 
             // Revoke SuperAdmin role
@@ -1192,7 +1190,7 @@ public static class SuperadminEndpoints
             {
                 var errors = string.Join(", ", result.Errors.Select(e => e.Description));
                 logger.LogWarning("Failed to revoke SuperAdmin from user {UserId}: {Errors}", userId, errors);
-                return Results.BadRequest(new { error = "Failed to revoke SuperAdmin role", details = errors });
+                return Results.BadRequest(new ErrorDetailsResponse(error: "Failed to revoke SuperAdmin role", details: errors));
             }
 
             // Log audit entry
@@ -1211,7 +1209,7 @@ public static class SuperadminEndpoints
             logger.LogWarning("SuperAdmin {AdminUsername} revoked SuperAdmin role from user {UserId} ({Username})",
                 adminUsername, userId, user.UserName);
 
-            return Results.Ok(new { message = $"SuperAdmin role revoked from {user.UserName}" });
+            return Results.Ok(new ChangePasswordResponse( message: $"SuperAdmin role revoked from {user.UserName}" ));
         }
         catch (Exception ex)
         {
@@ -1225,12 +1223,13 @@ public static class SuperadminEndpoints
     /// Lists all users in the system (for SuperAdmin role management)
     /// </summary>
     private static async Task<IResult> GetAllUsers(
-        UserManager<ApplicationUser> userManager,
+        ApplicationDbContext db,
         ILogger<Program> logger)
     {
         try
         {
-            var users = await userManager.Users.ToListAsync();
+            // The DbSet, not userManager.Users: Identity's IQueryable is not precompilable.
+            var users = await db.Users.ToListAsync();
 
             var result = users.Select(u => new UserDto(
                 u.Id,
@@ -1271,44 +1270,48 @@ public static class SuperadminEndpoints
             if (pageSize < 1) pageSize = 25;
             if (page < 1) page = 1;
 
-            // Counts are projected as correlated subqueries so the whole list can be sorted by
-            // them in SQL before paging (sorting only the loaded page would be misleading).
-            var query =
-                from m in db.Maps.IgnoreQueryFilters().AsNoTracking()
-                join t in db.Tenants.IgnoreQueryFilters().AsNoTracking() on m.TenantId equals t.Id into tj
-                from t in tj.DefaultIfEmpty()
-                select new
+            // One static query (search in SQL, counts as correlated subqueries), then sort + page in memory: a
+            // sort chosen at run time is a composed query, which cannot be precompiled for the Native AOT API. The
+            // list is every map of every tenant (a superadmin screen), so loading it whole is cheap. Strings sort
+            // ordinally, as the SQLite BINARY collation did.
+            var term = string.IsNullOrWhiteSpace(search) ? null : search;
+            var all = await db.Maps.IgnoreQueryFilters().AsNoTracking()
+                .LeftJoin(
+                    db.Tenants.IgnoreQueryFilters().AsNoTracking(),
+                    m => m.TenantId,
+                    t => t.Id,
+                    (m, t) => new { Map = m, TenantName = t != null ? t.Name : "Unknown" })
+                .Where(r => term == null
+                    || r.Map.Name.Contains(term)
+                    || r.TenantName.Contains(term)
+                    || r.Map.TenantId.Contains(term))
+                .Select(r => new
                 {
-                    Map = m,
-                    TenantName = t != null ? t.Name : "Unknown",
-                    TileCount = db.Tiles.IgnoreQueryFilters().Count(x => x.MapId == m.Id),
-                    CustomMarkerCount = db.CustomMarkers.IgnoreQueryFilters().Count(x => x.MapId == m.Id)
-                };
+                    r.Map,
+                    r.TenantName,
+                    TileCount = db.Tiles.IgnoreQueryFilters().Count(x => x.MapId == r.Map.Id),
+                    CustomMarkerCount = db.CustomMarkers.IgnoreQueryFilters().Count(x => x.MapId == r.Map.Id)
+                })
+                .ToListAsync();
 
-            // Search matches map name, tenant name or tenant id
-            if (!string.IsNullOrWhiteSpace(search))
-                query = query.Where(r => r.Map.Name.Contains(search)
-                    || r.TenantName.Contains(search)
-                    || r.Map.TenantId.Contains(search));
+            var totalCount = all.Count;
 
-            var totalCount = await query.CountAsync();
-
-            query = (sortBy?.ToLowerInvariant()) switch
+            var sorted = (sortBy?.ToLowerInvariant()) switch
             {
-                "id" => sortDesc ? query.OrderByDescending(r => r.Map.Id) : query.OrderBy(r => r.Map.Id),
-                "name" => sortDesc ? query.OrderByDescending(r => r.Map.Name) : query.OrderBy(r => r.Map.Name),
-                "tenant" => sortDesc ? query.OrderByDescending(r => r.TenantName) : query.OrderBy(r => r.TenantName),
-                "status" => sortDesc ? query.OrderByDescending(r => r.Map.Hidden) : query.OrderBy(r => r.Map.Hidden),
-                "tiles" => sortDesc ? query.OrderByDescending(r => r.TileCount) : query.OrderBy(r => r.TileCount),
-                "custom" => sortDesc ? query.OrderByDescending(r => r.CustomMarkerCount) : query.OrderBy(r => r.CustomMarkerCount),
-                "priority" => sortDesc ? query.OrderByDescending(r => r.Map.Priority) : query.OrderBy(r => r.Map.Priority),
-                _ => sortDesc ? query.OrderByDescending(r => r.Map.CreatedAt) : query.OrderBy(r => r.Map.CreatedAt)
+                "id" => sortDesc ? all.OrderByDescending(r => r.Map.Id) : all.OrderBy(r => r.Map.Id),
+                "name" => sortDesc ? all.OrderByDescending(r => r.Map.Name, StringComparer.Ordinal) : all.OrderBy(r => r.Map.Name, StringComparer.Ordinal),
+                "tenant" => sortDesc ? all.OrderByDescending(r => r.TenantName, StringComparer.Ordinal) : all.OrderBy(r => r.TenantName, StringComparer.Ordinal),
+                "status" => sortDesc ? all.OrderByDescending(r => r.Map.Hidden) : all.OrderBy(r => r.Map.Hidden),
+                "tiles" => sortDesc ? all.OrderByDescending(r => r.TileCount) : all.OrderBy(r => r.TileCount),
+                "custom" => sortDesc ? all.OrderByDescending(r => r.CustomMarkerCount) : all.OrderBy(r => r.CustomMarkerCount),
+                "priority" => sortDesc ? all.OrderByDescending(r => r.Map.Priority) : all.OrderBy(r => r.Map.Priority),
+                _ => sortDesc ? all.OrderByDescending(r => r.Map.CreatedAt) : all.OrderBy(r => r.Map.CreatedAt)
             };
 
-            var rows = await query
+            var rows = sorted
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .ToListAsync();
+                .ToList();
 
             var mapDtos = rows.Select(r => new GlobalMapDto
             {
@@ -1327,14 +1330,13 @@ public static class SuperadminEndpoints
             logger.LogInformation("SuperAdmin: Loaded {Count}/{Total} maps (page {Page}, sort {SortBy} {Dir})",
                 mapDtos.Count, totalCount, page, sortBy ?? "created", sortDesc ? "desc" : "asc");
 
-            return Results.Ok(new
-            {
-                page,
-                pageSize,
-                totalCount,
-                totalPages = (int)Math.Ceiling(totalCount / (double)pageSize),
-                maps = mapDtos
-            });
+            return Results.Ok(new GetAllMapsResponse(
+                page: page,
+                pageSize: pageSize,
+                totalCount: totalCount,
+                totalPages: (int)Math.Ceiling(totalCount / (double)pageSize),
+                maps: mapDtos
+            ));
         }
         catch (Exception ex)
         {
@@ -1359,7 +1361,7 @@ public static class SuperadminEndpoints
                 .FirstOrDefaultAsync(t => t.Id == tenantId);
 
             if (tenant == null)
-                return Results.NotFound(new { error = "Tenant not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
 
             var maps = await db.Maps
                 .IgnoreQueryFilters()
@@ -1426,17 +1428,19 @@ public static class SuperadminEndpoints
             if (pageSize > 500) pageSize = 500; // Max page size
             if (page < 1) page = 1;
 
-            var query = db.Markers
+            var filterTenantId = string.IsNullOrEmpty(tenantId) ? null : tenantId;
+            var skip = (page - 1) * pageSize;
+
+            // Static queries (optional tenant as "null || match") so they can be precompiled.
+            var totalCount = await db.Markers
                 .IgnoreQueryFilters()
-                .AsQueryable();
-
-            if (!string.IsNullOrEmpty(tenantId))
-                query = query.Where(m => m.TenantId == tenantId);
-
-            var totalCount = await query.CountAsync();
-            var markers = await query
+                .Where(m => filterTenantId == null || m.TenantId == filterTenantId)
+                .CountAsync();
+            var markers = await db.Markers
+                .IgnoreQueryFilters()
+                .Where(m => filterTenantId == null || m.TenantId == filterTenantId)
                 .OrderByDescending(m => m.Id)
-                .Skip((page - 1) * pageSize)
+                .Skip(skip)
                 .Take(pageSize)
                 .ToListAsync();
 
@@ -1481,14 +1485,13 @@ public static class SuperadminEndpoints
             logger.LogInformation("SuperAdmin: Loaded {Count}/{Total} markers (page {Page})",
                 markerDtos.Count, totalCount, page);
 
-            return Results.Ok(new
-            {
-                page,
-                pageSize,
-                totalCount,
-                totalPages = (int)Math.Ceiling(totalCount / (double)pageSize),
-                markers = markerDtos
-            });
+            return Results.Ok(new GetAllMarkersResponse(
+                page: page,
+                pageSize: pageSize,
+                totalCount: totalCount,
+                totalPages: (int)Math.Ceiling(totalCount / (double)pageSize),
+                markers: markerDtos
+            ));
         }
         catch (Exception ex)
         {
@@ -1527,17 +1530,19 @@ public static class SuperadminEndpoints
             if (pageSize > 500) pageSize = 500; // Max page size
             if (page < 1) page = 1;
 
-            var query = db.CustomMarkers
+            var filterTenantId = string.IsNullOrEmpty(tenantId) ? null : tenantId;
+            var skip = (page - 1) * pageSize;
+
+            // Static queries (optional tenant as "null || match") so they can be precompiled.
+            var totalCount = await db.CustomMarkers
                 .IgnoreQueryFilters()
-                .AsQueryable();
-
-            if (!string.IsNullOrEmpty(tenantId))
-                query = query.Where(cm => cm.TenantId == tenantId);
-
-            var totalCount = await query.CountAsync();
-            var customMarkers = await query
+                .Where(cm => filterTenantId == null || cm.TenantId == filterTenantId)
+                .CountAsync();
+            var customMarkers = await db.CustomMarkers
+                .IgnoreQueryFilters()
+                .Where(cm => filterTenantId == null || cm.TenantId == filterTenantId)
                 .OrderByDescending(cm => cm.PlacedAt)
-                .Skip((page - 1) * pageSize)
+                .Skip(skip)
                 .Take(pageSize)
                 .ToListAsync();
 
@@ -1584,14 +1589,13 @@ public static class SuperadminEndpoints
             logger.LogInformation("SuperAdmin: Loaded {Count}/{Total} custom markers (page {Page})",
                 customMarkerDtos.Count, totalCount, page);
 
-            return Results.Ok(new
-            {
-                page,
-                pageSize,
-                totalCount,
-                totalPages = (int)Math.Ceiling(totalCount / (double)pageSize),
-                customMarkers = customMarkerDtos
-            });
+            return Results.Ok(new GetAllCustomMarkersResponse(
+                page: page,
+                pageSize: pageSize,
+                totalCount: totalCount,
+                totalPages: (int)Math.Ceiling(totalCount / (double)pageSize),
+                customMarkers: customMarkerDtos
+            ));
         }
         catch (Exception ex)
         {
@@ -1630,7 +1634,7 @@ public static class SuperadminEndpoints
                 .FirstOrDefaultAsync(t => t.Id == tenantId);
 
             if (tenant == null)
-                return Results.NotFound(new { error = "Tenant not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
 
             var mapCount = await db.Maps
                 .IgnoreQueryFilters()
@@ -1730,7 +1734,7 @@ public static class SuperadminEndpoints
                 .AnyAsync(m => m.Id == mapId && m.TenantId == tenantId);
 
             if (!mapExists)
-                return Results.NotFound(new { error = "Map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Map not found" ));
 
             var result = await mapDeletionService.DeleteMapAsync(tenantId, mapId);
 
@@ -1757,18 +1761,17 @@ public static class SuperadminEndpoints
             logger.LogWarning("SuperAdmin {Username} deleted map {MapId} ({MapName}) for tenant {TenantId}",
                 username, mapId, result.MapName, tenantId);
 
-            return Results.Ok(new
-            {
-                message = "Map deleted successfully",
-                mapId,
-                mapName = result.MapName,
-                tilesDeleted = result.Tiles,
-                customMarkersDeleted = result.CustomMarkers,
-                gridsDeleted = result.Grids,
-                filesDeleted = result.FilesDeleted + result.WebpFilesDeleted,
-                megabytesFreed = result.MegabytesFreed,
-                warnings = result.Warnings
-            });
+            return Results.Ok(new DeleteTenantMapResponse(
+                message: "Map deleted successfully",
+                mapId: mapId,
+                mapName: result.MapName,
+                tilesDeleted: result.Tiles,
+                customMarkersDeleted: result.CustomMarkers,
+                gridsDeleted: result.Grids,
+                filesDeleted: result.FilesDeleted + result.WebpFilesDeleted,
+                megabytesFreed: result.MegabytesFreed,
+                warnings: result.Warnings
+            ));
         }
         catch (Exception ex)
         {
@@ -1798,7 +1801,7 @@ public static class SuperadminEndpoints
     {
         if (!string.Equals(dto?.ConfirmTenantId, tenantId, StringComparison.Ordinal))
         {
-            return Results.BadRequest(new { error = "confirmTenantId must match the tenant being purged" });
+            return Results.BadRequest(new FoodUploadResponse( error: "confirmTenantId must match the tenant being purged" ));
         }
 
         var tenantExists = await db.Tenants
@@ -1807,7 +1810,7 @@ public static class SuperadminEndpoints
 
         if (!tenantExists)
         {
-            return Results.NotFound(new { error = "Tenant not found" });
+            return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
         }
 
         var adminUsername = context.User.Identity?.Name ?? "Unknown";
@@ -1833,22 +1836,21 @@ public static class SuperadminEndpoints
                 Action = "SuperAdminPurgedTenantData",
                 EntityType = "Tenant",
                 EntityId = tenantId,
-                OldValue = JsonSerializer.Serialize(new
-                {
-                    result.Maps,
-                    result.Grids,
-                    result.Tiles,
-                    result.Markers,
-                    result.CustomMarkers,
-                    result.Roads,
-                    result.Pings,
-                    result.Overlays,
-                    result.Timers,
-                    result.Notifications,
-                    result.PublicMapSources,
-                    result.FilesDeleted,
-                    result.BytesFreed
-                }),
+                OldValue = JsonSerializer.Serialize(new PurgeTenantDataResponse(
+                    Maps: result.Maps,
+                    Grids: result.Grids,
+                    Tiles: result.Tiles,
+                    Markers: result.Markers,
+                    CustomMarkers: result.CustomMarkers,
+                    Roads: result.Roads,
+                    Pings: result.Pings,
+                    Overlays: result.Overlays,
+                    Timers: result.Timers,
+                    Notifications: result.Notifications,
+                    PublicMapSources: result.PublicMapSources,
+                    FilesDeleted: result.FilesDeleted,
+                    BytesFreed: result.BytesFreed
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.PurgeTenantDataResponse>()),
                 NewValue = $"Tenant map data purged by {adminUsername}; users, tokens, permissions and cookbook retained"
             });
 
@@ -1862,7 +1864,7 @@ public static class SuperadminEndpoints
         catch (ArgumentException ex)
         {
             logger.LogWarning(ex, "Purge requested for unknown tenant {TenantId}", tenantId);
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -1914,7 +1916,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -1949,7 +1951,7 @@ public static class SuperadminEndpoints
     {
         if (dto == null || dto.ConfirmMapId != mapId)
         {
-            return Results.BadRequest(new { error = "confirmMapId must match the map being wiped" });
+            return Results.BadRequest(new FoodUploadResponse( error: "confirmMapId must match the map being wiped" ));
         }
 
         var mapExists = await db.Maps
@@ -1957,7 +1959,7 @@ public static class SuperadminEndpoints
             .AnyAsync(m => m.Id == mapId && m.TenantId == tenantId);
         if (!mapExists)
         {
-            return Results.NotFound(new { error = "Map not found in this tenant" });
+            return Results.NotFound(new FoodUploadResponse( error: "Map not found in this tenant" ));
         }
 
         var adminUsername = context.User.Identity?.Name ?? "Unknown";
@@ -1983,20 +1985,19 @@ public static class SuperadminEndpoints
                 Action = "SuperAdminWipedMapRegion",
                 EntityType = "Map",
                 EntityId = mapId.ToString(),
-                OldValue = JsonSerializer.Serialize(new
-                {
-                    result.X1,
-                    result.Y1,
-                    result.X2,
-                    result.Y2,
-                    result.Grids,
-                    result.Markers,
-                    result.Timers,
-                    result.Zoom0Tiles,
-                    result.Overlays,
-                    result.FilesDeleted,
-                    result.BytesFreed
-                }),
+                OldValue = JsonSerializer.Serialize(new WipeMapRegionResponse(
+                    X1: result.X1,
+                    Y1: result.Y1,
+                    X2: result.X2,
+                    Y2: result.Y2,
+                    Grids: result.Grids,
+                    Markers: result.Markers,
+                    Timers: result.Timers,
+                    Zoom0Tiles: result.Zoom0Tiles,
+                    Overlays: result.Overlays,
+                    FilesDeleted: result.FilesDeleted,
+                    BytesFreed: result.BytesFreed
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WipeMapRegionResponse>()),
                 NewValue = $"Region [{result.X1},{result.Y1}]..[{result.X2},{result.Y2}] of map {mapId} wiped by {adminUsername}; zoom 1-6 tiles retained"
             });
 
@@ -2011,7 +2012,7 @@ public static class SuperadminEndpoints
         catch (ArgumentException ex)
         {
             logger.LogWarning(ex, "Region wipe requested for unknown tenant/map {TenantId}/{MapId}", tenantId, mapId);
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -2035,7 +2036,7 @@ public static class SuperadminEndpoints
     {
         if (dto == null || !string.Equals(dto.ConfirmTenantId, tenantId, StringComparison.Ordinal))
         {
-            return Results.BadRequest(new { error = "confirmTenantId must match the tenant being purged" });
+            return Results.BadRequest(new FoodUploadResponse( error: "confirmTenantId must match the tenant being purged" ));
         }
 
         var adminUsername = context.User.Identity?.Name ?? "Unknown";
@@ -2051,14 +2052,13 @@ public static class SuperadminEndpoints
                 Action = "SuperAdminPurgedOrphanedMapData",
                 EntityType = "Tenant",
                 EntityId = tenantId,
-                OldValue = JsonSerializer.Serialize(new
-                {
-                    result.TileRowsDeleted,
-                    result.DirectoriesDeleted,
-                    result.DirectoryBytesFreed,
-                    result.GridFilesDeleted,
-                    result.GridFileBytesFreed
-                }),
+                OldValue = JsonSerializer.Serialize(new PurgeOrphanedMapDataResponse(
+                    TileRowsDeleted: result.TileRowsDeleted,
+                    DirectoriesDeleted: result.DirectoriesDeleted,
+                    DirectoryBytesFreed: result.DirectoryBytesFreed,
+                    GridFilesDeleted: result.GridFilesDeleted,
+                    GridFileBytesFreed: result.GridFileBytesFreed
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.PurgeOrphanedMapDataResponse>()),
                 NewValue = $"Orphaned map storage of tenant {tenantId} purged by {adminUsername}: " +
                            $"{result.MegabytesFreed:F1} MB freed, storage now {result.StorageAfterMB:F1} MB"
             });
@@ -2073,7 +2073,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -2110,7 +2110,7 @@ public static class SuperadminEndpoints
     {
         if (dto == null || !string.Equals(dto.ConfirmTenantId, tenantId, StringComparison.Ordinal))
         {
-            return Results.BadRequest(new { error = "confirmTenantId must match the tenant being repaired" });
+            return Results.BadRequest(new FoodUploadResponse( error: "confirmTenantId must match the tenant being repaired" ));
         }
 
         var adminUsername = context.User.Identity?.Name ?? "Unknown";
@@ -2143,18 +2143,17 @@ public static class SuperadminEndpoints
                 Action = "SuperAdminRepairedMissingTileSources",
                 EntityType = "Tenant",
                 EntityId = tenantId,
-                OldValue = JsonSerializer.Serialize(new
-                {
-                    result.MissingRows,
-                    result.RowsRepointed,
-                    result.GridsRearmed,
-                    result.AmbiguousSkipped,
-                    result.CellsHeldForRestore,
-                    Unrecoverable = result.UnrecoverableRowIds.Count,
-                    result.RestoreKeys,
+                OldValue = JsonSerializer.Serialize(new RepairMissingTileSourcesResponse(
+                    MissingRows: result.MissingRows,
+                    RowsRepointed: result.RowsRepointed,
+                    GridsRearmed: result.GridsRearmed,
+                    AmbiguousSkipped: result.AmbiguousSkipped,
+                    CellsHeldForRestore: result.CellsHeldForRestore,
+                    Unrecoverable: result.UnrecoverableRowIds.Count,
+                    RestoreKeys: result.RestoreKeys,
                     // Only a forget needs them: kept rows still name their own path.
-                    UnkeyedRows = forgetting ? result.UnkeyedRows : new List<string>()
-                }),
+                    UnkeyedRows: forgetting ? result.UnkeyedRows : new List<string>()
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.RepairMissingTileSourcesResponse>()),
                 NewValue = forgetting
                     ? $"Repaired by {adminUsername}; forgetting {result.UnrecoverableRowIds.Count} unrecoverable row(s) next"
                     : $"Repaired by {adminUsername}; {result.UnrecoverableRowIds.Count} unrecoverable row(s) kept for restore"
@@ -2178,7 +2177,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -2253,7 +2252,7 @@ public static class SuperadminEndpoints
     {
         if (dto == null || dto.ConfirmMapId != mapId)
         {
-            return Results.BadRequest(new { error = "confirmMapId must match the map being rebuilt" });
+            return Results.BadRequest(new FoodUploadResponse( error: "confirmMapId must match the map being rebuilt" ));
         }
 
         var mapExists = await db.Maps
@@ -2261,7 +2260,7 @@ public static class SuperadminEndpoints
             .AnyAsync(m => m.Id == mapId && m.TenantId == tenantId);
         if (!mapExists)
         {
-            return Results.NotFound(new { error = "Map not found in this tenant" });
+            return Results.NotFound(new FoodUploadResponse( error: "Map not found in this tenant" ));
         }
 
         var adminUsername = context.User.Identity?.Name ?? "Unknown";
@@ -2279,7 +2278,7 @@ public static class SuperadminEndpoints
                 Action = "SuperAdminRebuiltWebpTiles",
                 EntityType = "Map",
                 EntityId = mapId.ToString(),
-                OldValue = JsonSerializer.Serialize(new { result.FilesDeleted, result.MegabytesFreed }),
+                OldValue = JsonSerializer.Serialize(new RebuildWebpTilesResponse( FilesDeleted: result.FilesDeleted, MegabytesFreed: result.MegabytesFreed ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.RebuildWebpTilesResponse>()),
                 NewValue = $"WebP pyramid of map {mapId} rebuilt by {adminUsername}: {result.CellsMarked} cells reseeded"
             });
 
@@ -2393,7 +2392,7 @@ public static class SuperadminEndpoints
     {
         if (dto == null || !dto.ConfirmAll)
         {
-            return Results.BadRequest(new { error = "confirmAll must be true" });
+            return Results.BadRequest(new FoodUploadResponse( error: "confirmAll must be true" ));
         }
 
         var adminUsername = context.User.Identity?.Name ?? "Unknown";
@@ -2440,14 +2439,13 @@ public static class SuperadminEndpoints
                 Action = "SuperAdminRebuiltAllDriftedWebpTiles",
                 EntityType = "System",
                 EntityId = "webp-drift",
-                OldValue = JsonSerializer.Serialize(new
-                {
-                    result.MapsRebuilt,
-                    result.FilesDeleted,
-                    result.MegabytesFreed,
-                    result.SkippedMissingSources,
-                    result.SkippedEmptyFilesOnly
-                }),
+                OldValue = JsonSerializer.Serialize(new RebuildAllDriftedWebpTilesResponse(
+                    MapsRebuilt: result.MapsRebuilt,
+                    FilesDeleted: result.FilesDeleted,
+                    MegabytesFreed: result.MegabytesFreed,
+                    SkippedMissingSources: result.SkippedMissingSources,
+                    SkippedEmptyFilesOnly: result.SkippedEmptyFilesOnly
+                ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.RebuildAllDriftedWebpTilesResponse>()),
                 NewValue = $"Rebuilt WebP pyramids of {result.MapsRebuilt} drifted map(s) by {adminUsername}: " +
                            string.Join(", ", result.Maps)
             });
@@ -2477,7 +2475,7 @@ public static class SuperadminEndpoints
         try
         {
             var webClient = httpClientFactory.CreateClient("Web");
-            await webClient.PostAsJsonAsync("/internal/tile-cache/invalidate-map", new { tenantId, mapId });
+            await webClient.PostAsJsonAsync("/internal/tile-cache/invalidate-map", new InvalidateWebMapTileCacheResponse( tenantId: tenantId, mapId: mapId ), ApiJson.ClientTypeInfo<global::HnHMapperServer.Api.Json.InvalidateWebMapTileCacheResponse>());
             return true;
         }
         catch (Exception ex)
@@ -2506,7 +2504,7 @@ public static class SuperadminEndpoints
             // Validate user exists
             var user = await userManager.FindByIdAsync(userId);
             if (user == null)
-                return Results.NotFound(new { error = "User not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "User not found" ));
 
             // Validate tenant exists
             var tenant = await db.Tenants
@@ -2514,7 +2512,7 @@ public static class SuperadminEndpoints
                 .FirstOrDefaultAsync(t => t.Id == dto.TenantId);
 
             if (tenant == null)
-                return Results.NotFound(new { error = "Tenant not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
 
             // Users may belong to several tenants; only a duplicate membership in THIS tenant is refused
             var existingAssignment = await db.TenantUsers
@@ -2522,11 +2520,11 @@ public static class SuperadminEndpoints
                 .AnyAsync(tu => tu.UserId == userId && tu.TenantId == dto.TenantId);
 
             if (existingAssignment)
-                return Results.BadRequest(new { error = "User is already a member of this tenant" });
+                return Results.BadRequest(new FoodUploadResponse( error: "User is already a member of this tenant" ));
 
             // Validate role
             if (dto.Role != TenantRole.TenantAdmin.ToClaimValue() && dto.Role != TenantRole.TenantUser.ToClaimValue())
-                return Results.BadRequest(new { error = $"Role must be '{TenantRole.TenantAdmin.ToClaimValue()}' or '{TenantRole.TenantUser.ToClaimValue()}'" });
+                return Results.BadRequest(new FoodUploadResponse( error: $"Role must be '{TenantRole.TenantAdmin.ToClaimValue()}' or '{TenantRole.TenantUser.ToClaimValue()}'" ));
 
             // Validate permissions
             var validPermissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -2541,7 +2539,7 @@ public static class SuperadminEndpoints
             foreach (var permission in dto.Permissions)
             {
                 if (!validPermissions.Contains(permission))
-                    return Results.BadRequest(new { error = $"Invalid permission: {permission}" });
+                    return Results.BadRequest(new FoodUploadResponse( error: $"Invalid permission: {permission}" ));
             }
 
             // Create TenantUser with immediate approval (JoinedAt = now)
@@ -2585,14 +2583,13 @@ public static class SuperadminEndpoints
             logger.LogInformation("SuperAdmin {AdminUsername} assigned user {UserId} ({Username}) to tenant {TenantId} as {Role}",
                 adminUsername, userId, user.UserName, dto.TenantId, dto.Role);
 
-            return Results.Ok(new
-            {
-                message = "User assigned to tenant successfully",
-                tenantId = dto.TenantId,
-                tenantName = tenant.Name,
-                role = dto.Role,
-                permissions = dto.Permissions
-            });
+            return Results.Ok(new AssignUserToTenantResponse(
+                message: "User assigned to tenant successfully",
+                tenantId: dto.TenantId,
+                tenantName: tenant.Name,
+                role: dto.Role,
+                permissions: dto.Permissions
+            ));
         }
         catch (Exception ex)
         {
@@ -2623,7 +2620,7 @@ public static class SuperadminEndpoints
                 .FirstOrDefaultAsync(t => t.Id == tenantId);
 
             if (tenant == null)
-                return Results.NotFound(new { error = "Tenant not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
 
             // Get markers (bypassing tenant filter)
             var markers = await db.Markers
@@ -2637,18 +2634,17 @@ public static class SuperadminEndpoints
                     .IgnoreQueryFilters()
                     .FirstOrDefault(g => g.Id == m.GridId && g.TenantId == tenantId);
 
-                return new
-                {
-                    Id = m.Id,
-                    Name = m.Name,
-                    Map = grid?.Map ?? 0,
-                    Position = new { X = m.PositionX, Y = m.PositionY },
-                    Image = m.Image,
-                    Hidden = m.Hidden,
-                    MinReady = m.MinReady,
-                    MaxReady = m.MaxReady,
-                    Ready = m.Ready
-                };
+                return new GetTenantMapViewDataItem(
+                    Id: m.Id,
+                    Name: m.Name,
+                    Map: grid?.Map ?? 0,
+                    Position: new GetTenantMapViewDataItem2( X: m.PositionX, Y: m.PositionY ),
+                    Image: m.Image,
+                    Hidden: m.Hidden,
+                    MinReady: m.MinReady,
+                    MaxReady: m.MaxReady,
+                    Ready: m.Ready
+                );
             }).ToList();
 
             // Get maps
@@ -2669,19 +2665,17 @@ public static class SuperadminEndpoints
                 .ThenBy(m => m.Name)
                 .ToListAsync();
 
-            var mapModels = maps.Select(m => new
-            {
-                ID = m.Id,
-                MapInfo = new
-                {
-                    Name = m.Name,
-                    Hidden = m.Hidden,
-                    Priority = m.Priority,
-                    Revision = revisionCache.Get(m.Id),
-                    IsMainMap = mainMapId.HasValue && mainMapId.Value == m.Id
-                },
-                Size = 0
-            }).ToList();
+            var mapModels = maps.Select(m => new GetTenantMapViewDataItem3(
+                ID: m.Id,
+                MapInfo: new GetTenantMapViewDataItem4(
+                    Name: m.Name,
+                    Hidden: m.Hidden,
+                    Priority: m.Priority,
+                    Revision: revisionCache.Get(m.Id),
+                    IsMainMap: mainMapId.HasValue && mainMapId.Value == m.Id
+                ),
+                Size: 0
+            )).ToList();
 
             // Get config
             var title = config.FirstOrDefault(c => c.Key == "title")?.Value ?? "HnH Mapper";
@@ -2689,22 +2683,20 @@ public static class SuperadminEndpoints
             // Superadmin gets all permissions for viewing
             var permissions = new[] { "Map", "Markers", "Pointer", "Upload", "Writer" };
 
-            var response = new
-            {
-                Markers = markerModels,
-                Maps = mapModels,
-                Config = new
-                {
-                    Title = title,
-                    Permissions = permissions,
-                    MainMapId = mainMapId
-                }
-            };
+            var response = new GetTenantMapViewDataResponse(
+                Markers: markerModels,
+                Maps: mapModels,
+                Config: new GetTenantMapViewDataItem5(
+                    Title: title,
+                    Permissions: permissions,
+                    MainMapId: mainMapId
+                )
+            );
 
             logger.LogInformation("SuperAdmin: Loaded map view data for tenant {TenantId} ({MapCount} maps, {MarkerCount} markers)",
                 tenantId, mapModels.Count, markerModels.Count);
 
-            return Results.Json(response);
+            return Results.Json(response, ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GetTenantMapViewDataResponse>());
         }
         catch (Exception ex)
         {
@@ -2731,39 +2723,36 @@ public static class SuperadminEndpoints
                 .FirstOrDefaultAsync(t => t.Id == tenantId);
 
             if (tenant == null)
-                return Results.NotFound(new { error = "Tenant not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Tenant not found" ));
 
-            var query = db.CustomMarkers
+            var hasMapId = mapId.HasValue;
+            var mapIdValue = mapId.GetValueOrDefault();
+            var customMarkers = await db.CustomMarkers
                 .IgnoreQueryFilters()
-                .Where(cm => cm.TenantId == tenantId);
+                .Where(cm => cm.TenantId == tenantId && (!hasMapId || cm.MapId == mapIdValue))
+                .ToListAsync();
 
-            if (mapId.HasValue)
-                query = query.Where(cm => cm.MapId == mapId.Value);
-
-            var customMarkers = await query.ToListAsync();
-
-            var response = customMarkers.Select(cm => new
-            {
-                Id = cm.Id,
-                MapId = cm.MapId,
-                GridId = cm.GridId,
-                CoordX = cm.CoordX,
-                CoordY = cm.CoordY,
-                X = cm.X,
-                Y = cm.Y,
-                Title = cm.Title,
-                Description = cm.Description,
-                Icon = cm.Icon,
-                CreatedBy = cm.CreatedBy,
-                PlacedAt = cm.PlacedAt,
-                UpdatedAt = cm.UpdatedAt,
-                Hidden = cm.Hidden
-            }).ToList();
+            var response = customMarkers.Select(cm => new GetTenantCustomMarkersDataItem(
+                Id: cm.Id,
+                MapId: cm.MapId,
+                GridId: cm.GridId,
+                CoordX: cm.CoordX,
+                CoordY: cm.CoordY,
+                X: cm.X,
+                Y: cm.Y,
+                Title: cm.Title,
+                Description: cm.Description,
+                Icon: cm.Icon,
+                CreatedBy: cm.CreatedBy,
+                PlacedAt: cm.PlacedAt,
+                UpdatedAt: cm.UpdatedAt,
+                Hidden: cm.Hidden
+            )).ToList();
 
             logger.LogInformation("SuperAdmin: Loaded {Count} custom markers for tenant {TenantId} (mapId: {MapId})",
                 response.Count, tenantId, mapId);
 
-            return Results.Json(response);
+            return Results.Json(response, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Api.Json.GetTenantCustomMarkersDataItem>>());
         }
         catch (Exception ex)
         {
@@ -2847,7 +2836,7 @@ public static class SuperadminEndpoints
             var publicMap = await publicMapService.GetPublicMapAsync(id);
             if (publicMap == null)
             {
-                return Results.NotFound(new { error = "Public map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
             }
 
             return Results.Ok(publicMap);
@@ -2891,7 +2880,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -2940,11 +2929,11 @@ public static class SuperadminEndpoints
             });
 
             logger.LogWarning("SuperAdmin {Username} deleted public map {PublicMapId}", username, id);
-            return Results.Ok(new { message = "Public map deleted successfully" });
+            return Results.Ok(new ChangePasswordResponse( message: "Public map deleted successfully" ));
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -2986,7 +2975,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -3024,11 +3013,11 @@ public static class SuperadminEndpoints
 
             logger.LogInformation("SuperAdmin {Username} removed source {SourceId} from public map {PublicMapId}",
                 username, sourceId, id);
-            return Results.Ok(new { message = "Source removed successfully" });
+            return Results.Ok(new ChangePasswordResponse( message: "Source removed successfully" ));
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -3055,13 +3044,13 @@ public static class SuperadminEndpoints
             var publicMap = await publicMapService.GetPublicMapAsync(id);
             if (publicMap == null)
             {
-                return Results.NotFound(new { error = "Public map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
             }
 
             // Check if already running
             if (await generationService.IsGenerationRunningAsync(id))
             {
-                return Results.Conflict(new { error = "Generation already in progress for this public map" });
+                return Results.Conflict(new FoodUploadResponse( error: "Generation already in progress for this public map" ));
             }
 
             // Queue the generation
@@ -3079,7 +3068,7 @@ public static class SuperadminEndpoints
             });
 
             logger.LogInformation("SuperAdmin {Username} triggered regeneration for public map {PublicMapId}", username, id);
-            return Results.Accepted(value: new { message = "Regeneration queued successfully" });
+            return Results.Accepted(value: new ChangePasswordResponse( message: "Regeneration queued successfully" ));
         }
         catch (Exception ex)
         {
@@ -3103,7 +3092,7 @@ public static class SuperadminEndpoints
             var report = await analysisService.GetStoredAsync(id)
                          ?? await analysisService.AnalyzeAsync(id);
             if (report == null)
-                return Results.NotFound(new { error = "Public map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
             return Results.Ok(report);
         }
         catch (Exception ex)
@@ -3126,7 +3115,7 @@ public static class SuperadminEndpoints
         {
             var report = await analysisService.AnalyzeAsync(id);
             if (report == null)
-                return Results.NotFound(new { error = "Public map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
             return Results.Ok(report);
         }
         catch (Exception ex)
@@ -3151,23 +3140,22 @@ public static class SuperadminEndpoints
             var status = await publicMapService.GetGenerationStatusAsync(id);
             if (status == null)
             {
-                return Results.NotFound(new { error = "Public map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
             }
 
             // Add real-time running status
             var isRunning = await generationService.IsGenerationRunningAsync(id);
 
-            return Results.Ok(new
-            {
-                status.PublicMapId,
-                status.Status,
-                status.Progress,
-                status.TileCount,
-                status.LastGeneratedAt,
-                status.LastGenerationDurationSeconds,
-                status.Error,
-                IsCurrentlyRunning = isRunning
-            });
+            return Results.Ok(new GetPublicMapGenerationStatusResponse(
+                PublicMapId: status.PublicMapId,
+                Status: status.Status,
+                Progress: status.Progress,
+                TileCount: status.TileCount,
+                LastGeneratedAt: status.LastGeneratedAt,
+                LastGenerationDurationSeconds: status.LastGenerationDurationSeconds,
+                Error: status.Error,
+                IsCurrentlyRunning: isRunning
+            ));
         }
         catch (Exception ex)
         {
@@ -3235,7 +3223,7 @@ public static class SuperadminEndpoints
         {
             if (!request.HasFormContentType)
             {
-                return Results.BadRequest(new { error = "Content-Type must be multipart/form-data" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Content-Type must be multipart/form-data" ));
             }
 
             var form = await request.ReadFormAsync();
@@ -3244,7 +3232,7 @@ public static class SuperadminEndpoints
 
             if (file == null || file.Length == 0)
             {
-                return Results.BadRequest(new { error = "No file uploaded" });
+                return Results.BadRequest(new FoodUploadResponse( error: "No file uploaded" ));
             }
 
             var username = user.FindFirstValue(ClaimTypes.Name) ?? "unknown";
@@ -3264,7 +3252,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -3287,7 +3275,7 @@ public static class SuperadminEndpoints
             var source = await hmapSourceService.GetAsync(id);
             if (source == null)
             {
-                return Results.NotFound(new { error = "HMap source not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "HMap source not found" ));
             }
             return Results.Ok(source);
         }
@@ -3316,11 +3304,7 @@ public static class SuperadminEndpoints
             var publicMapsUsing = await hmapSourceService.GetPublicMapsUsingSourceAsync(id);
             if (publicMapsUsing.Count > 0)
             {
-                return Results.BadRequest(new
-                {
-                    error = "Cannot delete HMap source that is in use",
-                    publicMapsUsing
-                });
+                return Results.BadRequest(new HmapSourceInUseResponse(error: "Cannot delete HMap source that is in use", publicMapsUsing: publicMapsUsing));
             }
 
             await hmapSourceService.DeleteAsync(id);
@@ -3330,11 +3314,11 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (InvalidOperationException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -3359,7 +3343,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -3386,7 +3370,7 @@ public static class SuperadminEndpoints
             var exists = await publicMapService.PublicMapExistsAsync(id);
             if (!exists)
             {
-                return Results.NotFound(new { error = "Public map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
             }
 
             var sources = await publicMapService.GetHmapSourcesAsync(id);
@@ -3422,7 +3406,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.BadRequest(new { error = ex.Message });
+            return Results.BadRequest(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -3454,7 +3438,7 @@ public static class SuperadminEndpoints
         }
         catch (ArgumentException ex)
         {
-            return Results.NotFound(new { error = ex.Message });
+            return Results.NotFound(new FoodUploadResponse( error: ex.Message ));
         }
         catch (Exception ex)
         {
@@ -3477,7 +3461,7 @@ public static class SuperadminEndpoints
             var exists = await publicMapService.PublicMapExistsAsync(id);
             if (!exists)
             {
-                return Results.NotFound(new { error = "Public map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
             }
 
             var analysis = await publicMapService.AnalyzeSourceContributionsAsync(id);
@@ -3506,13 +3490,13 @@ public static class SuperadminEndpoints
             var exists = await publicMapService.PublicMapExistsAsync(id);
             if (!exists)
             {
-                return Results.NotFound(new { error = "Public map not found" });
+                return Results.NotFound(new FoodUploadResponse( error: "Public map not found" ));
             }
 
             var isRunning = await generationService.IsGenerationRunningAsync(id);
             if (isRunning)
             {
-                return Results.Conflict(new { error = "Generation is already in progress for this map" });
+                return Results.Conflict(new FoodUploadResponse( error: "Generation is already in progress for this map" ));
             }
 
             var username = user.FindFirstValue(ClaimTypes.Name) ?? "unknown";
@@ -3523,12 +3507,11 @@ public static class SuperadminEndpoints
             // This route is retained as an alias for the dedicated "Generate from HMap" button.
             generationService.QueueGeneration(id);
 
-            return Results.Json(new
-            {
-                message = "Generation started (tenant + hmap sources merged)",
-                publicMapId = id,
-                statusUrl = $"/api/superadmin/public-maps/{id}/status"
-            }, statusCode: StatusCodes.Status202Accepted);
+            return Results.Json(new GenerateFromHmapSourcesResponse(
+                message: "Generation started (tenant + hmap sources merged)",
+                publicMapId: id,
+                statusUrl: $"/api/superadmin/public-maps/{id}/status"
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GenerateFromHmapSourcesResponse>(), statusCode: StatusCodes.Status202Accepted);
         }
         catch (Exception ex)
         {

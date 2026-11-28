@@ -592,19 +592,21 @@ public class LargeTileService : ILargeTileService
         var zoomStats = new ConcurrentDictionary<int, (int generated, int skipped)>();
 
         // Get maps for this tenant (filtered by mapIds if provided)
-        var query = _dbContext.Maps
-            .AsNoTracking()
-            .IgnoreQueryFilters()
-            .Where(m => m.TenantId == tenantId);
-
-        if (mapIds != null)
-        {
-            query = query.Where(m => mapIds.Contains(m.Id));
-        }
-
-        var maps = await query
-            .Select(m => new { m.Id, m.Name })
-            .ToListAsync(ct);
+        // Two static queries (a conditionally composed one cannot be precompiled for the Native AOT API).
+        List<int>? mapIdList = mapIds?.ToList();
+        var maps = mapIdList == null
+            ? await _dbContext.Maps
+                .AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(m => m.TenantId == tenantId)
+                .Select(m => new { m.Id, m.Name })
+                .ToListAsync(ct)
+            : await _dbContext.Maps
+                .AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(m => m.TenantId == tenantId && mapIdList.Contains(m.Id))
+                .Select(m => new { m.Id, m.Name })
+                .ToListAsync(ct);
 
         if (maps.Count == 0)
         {
@@ -627,11 +629,15 @@ public class LargeTileService : ILargeTileService
 
             // Pre-load all base tiles for this map in a single query. Wipe tombstones (File "")
             // have nothing to render, so they make no cell.
-            var baseTileFiles = await _dbContext.Tiles
-                .AsNoTracking()
-                .IgnoreQueryFilters()
-                .Where(t => t.TenantId == tenantId && t.MapId == map.Id && t.Zoom == 0 && t.File != "")
-                .ToDictionaryAsync(t => (t.CoordX, t.CoordY), t => t.File, ct);
+            // Keyed in memory: the query precompiler cannot name a tuple key type (ToDictionaryAsync).
+            var mapId = map.Id;
+            var baseTileFiles = (await _dbContext.Tiles
+                    .AsNoTracking()
+                    .IgnoreQueryFilters()
+                    .Where(t => t.TenantId == tenantId && t.MapId == mapId && t.Zoom == 0 && t.File != "")
+                    .Select(t => new { t.CoordX, t.CoordY, t.File })
+                    .ToListAsync(ct))
+                .ToDictionary(t => (t.CoordX, t.CoordY), t => t.File);
 
             if (baseTileFiles.Count == 0) continue;
 

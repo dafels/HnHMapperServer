@@ -64,50 +64,52 @@ public class AccountOverviewService : IAccountOverviewService
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
 
-        // Approved memberships in active tenants - the only ones that count as "has a map"
-        var activeMemberships = _db.TenantUsers
-            .IgnoreQueryFilters()
-            .Where(tu => tu.JoinedAt != default)
-            .Join(_db.Tenants.IgnoreQueryFilters().Where(t => t.IsActive), tu => tu.TenantId, t => t.Id, (tu, t) => tu);
+        // Optional filters as "off || condition" so the two queries below are static (precompilable for the
+        // Native AOT API). An approved membership (JoinedAt set) in an active tenant is what counts as "has a map".
+        var term = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim().ToUpperInvariant();
+        var source = string.IsNullOrWhiteSpace(query.Source) ? null : query.Source.Trim();
+        var method = string.IsNullOrWhiteSpace(query.Method) ? null : query.Method.Trim();
+        var passwordOnly = method != null
+            && string.Equals(method, SignInMethodResolver.PasswordMethod, StringComparison.OrdinalIgnoreCase);
+        var loginProvider = method != null && !passwordOnly ? method : null;
+        var noTenant = query.NoTenant;
+        var tenantId = string.IsNullOrWhiteSpace(query.TenantId) ? null : query.TenantId.Trim();
+        var skip = (page - 1) * pageSize;
 
-        var users = _db.Users.AsQueryable();
+        // The same predicate twice (count + page): a query composed from a shared IQueryable cannot be precompiled.
+        var total = await _db.Users
+            .Where(u => (term == null
+                         || (u.NormalizedUserName != null && u.NormalizedUserName.Contains(term))
+                         || (u.DiscordName != null && u.DiscordName.ToUpper().Contains(term)))
+                        && (source == null || u.RegistrationSource == source)
+                        && (!passwordOnly || u.PasswordHash != null)
+                        && (loginProvider == null || _db.UserLogins.Any(l => l.UserId == u.Id && l.LoginProvider == loginProvider))
+                        && (!noTenant || !_db.TenantUsers.Any(tu => tu.UserId == u.Id
+                            && tu.JoinedAt != DateTime.MinValue
+                            && _db.Tenants.Any(t => t.Id == tu.TenantId && t.IsActive)))
+                        && (tenantId == null || _db.TenantUsers.Any(tu => tu.UserId == u.Id
+                            && tu.TenantId == tenantId
+                            && tu.JoinedAt != DateTime.MinValue
+                            && _db.Tenants.Any(t => t.Id == tu.TenantId && t.IsActive))))
+            .CountAsync(ct);
 
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var term = query.Search.Trim().ToUpperInvariant();
-            users = users.Where(u => (u.NormalizedUserName != null && u.NormalizedUserName.Contains(term))
-                                     || (u.DiscordName != null && u.DiscordName.ToUpper().Contains(term)));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Source))
-        {
-            var source = query.Source.Trim();
-            users = users.Where(u => u.RegistrationSource == source);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Method))
-        {
-            var method = query.Method.Trim();
-            users = string.Equals(method, SignInMethodResolver.PasswordMethod, StringComparison.OrdinalIgnoreCase)
-                ? users.Where(u => u.PasswordHash != null)
-                : users.Where(u => _db.UserLogins.Any(l => l.UserId == u.Id && l.LoginProvider == method));
-        }
-
-        if (query.NoTenant)
-            users = users.Where(u => !activeMemberships.Any(tu => tu.UserId == u.Id));
-
-        if (!string.IsNullOrWhiteSpace(query.TenantId))
-        {
-            var tenantId = query.TenantId.Trim();
-            users = users.Where(u => activeMemberships.Any(tu => tu.UserId == u.Id && tu.TenantId == tenantId));
-        }
-
-        var total = await users.CountAsync(ct);
-
-        var pageUsers = await users
+        var pageUsers = await _db.Users
+            .Where(u => (term == null
+                         || (u.NormalizedUserName != null && u.NormalizedUserName.Contains(term))
+                         || (u.DiscordName != null && u.DiscordName.ToUpper().Contains(term)))
+                        && (source == null || u.RegistrationSource == source)
+                        && (!passwordOnly || u.PasswordHash != null)
+                        && (loginProvider == null || _db.UserLogins.Any(l => l.UserId == u.Id && l.LoginProvider == loginProvider))
+                        && (!noTenant || !_db.TenantUsers.Any(tu => tu.UserId == u.Id
+                            && tu.JoinedAt != DateTime.MinValue
+                            && _db.Tenants.Any(t => t.Id == tu.TenantId && t.IsActive)))
+                        && (tenantId == null || _db.TenantUsers.Any(tu => tu.UserId == u.Id
+                            && tu.TenantId == tenantId
+                            && tu.JoinedAt != DateTime.MinValue
+                            && _db.Tenants.Any(t => t.Id == tu.TenantId && t.IsActive))))
             .OrderByDescending(u => u.CreatedAt)
             .ThenBy(u => u.UserName)
-            .Skip((page - 1) * pageSize)
+            .Skip(skip)
             .Take(pageSize)
             .ToListAsync(ct);
 
@@ -160,11 +162,11 @@ public class AccountOverviewService : IAccountOverviewService
             Total = total,
             Page = page,
             PageSize = pageSize,
-            Summary = await BuildSummaryAsync(activeMemberships, ct)
+            Summary = await BuildSummaryAsync(ct)
         };
     }
 
-    private async Task<AccountOverviewSummaryDto> BuildSummaryAsync(IQueryable<Core.Models.TenantUserEntity> activeMemberships, CancellationToken ct)
+    private async Task<AccountOverviewSummaryDto> BuildSummaryAsync(CancellationToken ct)
     {
         var bySource = await _db.Users
             .GroupBy(u => u.RegistrationSource)
@@ -187,7 +189,9 @@ public class AccountOverviewService : IAccountOverviewService
             Total = await _db.Users.CountAsync(ct),
             ByRegistrationSource = bySource.ToDictionary(x => string.IsNullOrEmpty(x.Source) ? "Unknown" : x.Source, x => x.Count),
             BySignInMethod = byMethod,
-            WithoutTenant = await _db.Users.CountAsync(u => !activeMemberships.Any(tu => tu.UserId == u.Id), ct)
+            WithoutTenant = await _db.Users.CountAsync(u => !_db.TenantUsers.Any(tu => tu.UserId == u.Id
+                && tu.JoinedAt != DateTime.MinValue
+                && _db.Tenants.Any(t => t.Id == tu.TenantId && t.IsActive)), ct)
         };
     }
 }

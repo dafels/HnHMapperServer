@@ -33,7 +33,7 @@ public class ExternalUserProvisionerTests : IDisposable
         _db = new ApplicationDbContext(options);
         _db.Database.EnsureCreated();
 
-        var store = new UserStore<ApplicationUser, IdentityRole, ApplicationDbContext>(_db);
+        var store = new PrecompilableUserStore(_db);
         _userManager = new UserManager<ApplicationUser>(
             store,
             // Same relaxed password policy as the app (6+ chars, nothing else)

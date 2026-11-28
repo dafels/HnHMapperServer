@@ -12,7 +12,8 @@ using Microsoft.Extensions.Logging;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using SixLabors.ImageSharp.Processing;
+using HnHMapperServer.Services.Json;
 
 namespace HnHMapperServer.Services.Services;
 
@@ -682,12 +683,17 @@ public class PublicMapGenerationService : IPublicMapGenerationService
                 continue;
 
             var gridIds = markers.Select(m => m.GridId).Distinct().ToList();
-            var grids = await dbContext.Grids
-                .IgnoreQueryFilters()
-                .Where(g => g.TenantId == source.TenantId
-                           && g.Map == source.MapId
-                           && gridIds.Contains(g.Id))
-                .ToDictionaryAsync(g => g.Id, g => (g.CoordX, g.CoordY));
+            // Keyed in memory: the query precompiler cannot name a tuple value type (ToDictionaryAsync).
+            var sourceTenantId = source.TenantId;
+            var sourceMapId = source.MapId;
+            var grids = (await dbContext.Grids
+                    .IgnoreQueryFilters()
+                    .Where(g => g.TenantId == sourceTenantId
+                               && g.Map == sourceMapId
+                               && gridIds.Contains(g.Id))
+                    .Select(g => new { g.Id, g.CoordX, g.CoordY })
+                    .ToListAsync())
+                .ToDictionary(g => g.Id, g => (g.CoordX, g.CoordY));
 
             foreach (var marker in markers)
             {
@@ -739,11 +745,11 @@ public class PublicMapGenerationService : IPublicMapGenerationService
 
         // Save markers to JSON file
         var markersPath = Path.Combine(outputPath, "markers.json");
-        var markersJson = JsonSerializer.Serialize(uniqueMarkers, new JsonSerializerOptions
+        var markersJson = JsonSerializer.Serialize(uniqueMarkers, ServicesJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.PublicMapMarkerDto>>(new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             WriteIndented = false
-        });
+        }));
         await File.WriteAllTextAsync(markersPath, markersJson);
 
         _logger.LogInformation("Saved {MarkerCount} thingwall markers for public map {PublicMapId}",
@@ -951,7 +957,7 @@ public class PublicMapGenerationService : IPublicMapGenerationService
 
             foreach (var source in hmapSources)
             {
-                var hmapSource = await dbContext.HmapSources.FindAsync(source.HmapSourceId);
+                var hmapSource = await dbContext.FindHmapSourceAsync(source.HmapSourceId);
                 if (hmapSource == null) continue;
 
                 var hmapFilePath = Path.Combine(_gridStorage, hmapSource.FilePath);
@@ -1306,7 +1312,7 @@ public class PublicMapGenerationService : IPublicMapGenerationService
 
         foreach (var source in hmapSources)
         {
-            var hmapSource = await dbContext.HmapSources.FindAsync(source.HmapSourceId);
+            var hmapSource = await dbContext.FindHmapSourceAsync(source.HmapSourceId);
             if (hmapSource == null) continue;
 
             var hmapFilePath = Path.Combine(_gridStorage, hmapSource.FilePath);
@@ -1361,11 +1367,11 @@ public class PublicMapGenerationService : IPublicMapGenerationService
 
         // Save markers to JSON file
         var markersPath = Path.Combine(outputPath, "markers.json");
-        var markersJson = JsonSerializer.Serialize(uniqueMarkers, new JsonSerializerOptions
+        var markersJson = JsonSerializer.Serialize(uniqueMarkers, ServicesJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.PublicMapMarkerDto>>(new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             WriteIndented = false
-        });
+        }));
         await File.WriteAllTextAsync(markersPath, markersJson);
 
         _logger.LogInformation("Saved {MarkerCount} thingwall markers for public map {PublicMapId} from HMap sources",

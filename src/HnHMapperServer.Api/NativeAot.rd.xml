@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Native AOT runtime directives for the API (referenced from HnHMapperServer.Api.csproj when PublishAot=true).
+
+  EF Core 10 still creates some objects through MethodInfo.MakeGenericMethod at run time even with a compiled model;
+  under Native AOT that only works for generic instantiations that were compiled ahead of time, and the compiler
+  cannot see them. Each entry below roots one such instantiation. Symptom of a missing one, at startup or on first
+  use of a query:
+      '...ValueComparer.CreateDefault[System.X](System.Boolean)' is missing native code.
+  Add the type here, rebuild, done.
+
+  - ValueComparer.CreateDefault<T>: the default value comparer of every value type a property of the model uses
+    (the compiled model's type mappings resolve their comparers lazily through the non-generic CreateDefault).
+    Reference types share one instantiation and need no entry.
+  - HnHMapperServer.Infrastructure, whole: EF finds the migrations by scanning that assembly for [Migration] types,
+    creates them with Activator and reads the properties of the anonymous column types they declare. Nothing
+    references them statically, so without this the trimmer removes them and Database.Migrate() silently applies
+    nothing ("no such table" on the first query). MigrationsArePresent in Program.cs fails startup if that recurs.
+-->
+<Directives xmlns="http://schemas.microsoft.com/netfx/2013/01/metadata">
+  <Application>
+    <Assembly Name="HnHMapperServer.Infrastructure" Dynamic="Required All" />
+    <Assembly Name="Microsoft.EntityFrameworkCore">
+      <Type Name="Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer">
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Int32, System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Int64, System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Double, System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Decimal, System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Boolean, System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.DateTime, System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.DateTimeOffset, System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Nullable`1[[System.Int32, System.Private.CoreLib]], System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Nullable`1[[System.Int64, System.Private.CoreLib]], System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Nullable`1[[System.Double, System.Private.CoreLib]], System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Nullable`1[[System.Decimal, System.Private.CoreLib]], System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Nullable`1[[System.Boolean, System.Private.CoreLib]], System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Nullable`1[[System.DateTime, System.Private.CoreLib]], System.Private.CoreLib" />
+        </Method>
+        <Method Name="CreateDefault">
+          <GenericArgument Name="System.Nullable`1[[System.DateTimeOffset, System.Private.CoreLib]], System.Private.CoreLib" />
+        </Method>
+      </Type>
+      <!-- Collection parameters (ids.Contains(x.Id) with a List<int> / List<string>, bound as one JSON array for
+           json_each): the precompiled query asks the type mapping source for an IEnumerable<T> mapping at run time,
+           and EF builds the reader/writer and comparer with MakeGenericType(List<T>, T) + Activator.CreateInstance.
+           Symptom of a missing element type: "'...JsonCollectionOfStructsReaderWriter`2[...List`1[System.X],System.X]'
+           is missing native code or metadata". -->
+      <Type Name="Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfStructsReaderWriter`2[[System.Collections.Generic.List`1[[System.Int32, System.Private.CoreLib]], System.Private.CoreLib],[System.Int32, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfStructsReaderWriter`2[[System.Collections.Generic.List`1[[System.Int64, System.Private.CoreLib]], System.Private.CoreLib],[System.Int64, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfReferencesReaderWriter`2[[System.Collections.Generic.List`1[[System.String, System.Private.CoreLib]], System.Private.CoreLib],[System.String, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="Microsoft.EntityFrameworkCore.ChangeTracking.ListOfValueTypesComparer`2[[System.Collections.Generic.List`1[[System.Int32, System.Private.CoreLib]], System.Private.CoreLib],[System.Int32, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="Microsoft.EntityFrameworkCore.ChangeTracking.ListOfValueTypesComparer`2[[System.Collections.Generic.List`1[[System.Int64, System.Private.CoreLib]], System.Private.CoreLib],[System.Int64, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="Microsoft.EntityFrameworkCore.ChangeTracking.ListOfReferenceTypesComparer`2[[System.Collections.Generic.List`1[[System.String, System.Private.CoreLib]], System.Private.CoreLib],[System.String, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="Microsoft.EntityFrameworkCore.Storage.ValueConversion.CollectionToJsonStringConverter`1[[System.Int32, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="Microsoft.EntityFrameworkCore.Storage.ValueConversion.CollectionToJsonStringConverter`1[[System.Int64, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="Microsoft.EntityFrameworkCore.Storage.ValueConversion.CollectionToJsonStringConverter`1[[System.String, System.Private.CoreLib]]" Dynamic="Required All" />
+    </Assembly>
+  </Application>
+</Directives>

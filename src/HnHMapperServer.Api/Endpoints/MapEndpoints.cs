@@ -15,6 +15,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using HnHMapperServer.Core.Extensions;
 using HnHMapperServer.Core.Constants;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -100,7 +101,7 @@ public static class MapEndpoints
 
         // If no Pointer permission, return empty array instead of 401
         if (!HasPermission(context.User, Permission.Pointer))
-            return Results.Json(new List<object>());
+            return Results.Json(new List<object>(), ApiJson.WebTypeInfo<global::System.Collections.Generic.List<object>>());
 
         // Extract tenant ID from context (set by TenantContextMiddleware)
         var tenantId = context.Items["TenantId"] as string ?? string.Empty;
@@ -118,7 +119,7 @@ public static class MapEndpoints
             logger.LogDebug("GetCharacters returned 0 characters for tenant {TenantId}. User has Map+Pointer auth but no active positions. Likely causes: (1) No grids registered yet (client must send gridUpdate first), (2) All characters older than 10s (cleaned by CharacterCleanupService), (3) Client not sending positionUpdate.", tenantId);
         }
 
-        return Results.Json(characters);
+        return Results.Json(characters, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.Models.Character>>());
     }
 
     private static async Task<IResult> GetMarkers(
@@ -132,12 +133,12 @@ public static class MapEndpoints
 
         // If no Markers permission, return empty array instead of 401
         if (!HasPermission(context.User, Permission.Markers))
-            return Results.Json(new List<object>());
+            return Results.Json(new List<object>(), ApiJson.WebTypeInfo<global::System.Collections.Generic.List<object>>());
 
         try
         {
             var markers = await markerService.GetAllFrontendMarkersAsync(context.RequestAborted);
-            return Results.Json(markers);
+            return Results.Json(markers, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.Models.FrontendMarker>>());
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
@@ -168,7 +169,7 @@ public static class MapEndpoints
         // Map permission already enforced by TenantMapAccess policy
 
         if (string.IsNullOrWhiteSpace(coords))
-            return Results.Json(new List<object>());
+            return Results.Json(new List<object>(), ApiJson.WebTypeInfo<global::System.Collections.Generic.List<object>>());
 
         // Parse coordinates (format: "x1_y1,x2_y2,x3_y3")
         var coordList = new List<(int X, int Y)>();
@@ -182,7 +183,7 @@ public static class MapEndpoints
         }
 
         if (coordList.Count == 0)
-            return Results.Json(new List<object>());
+            return Results.Json(new List<object>(), ApiJson.WebTypeInfo<global::System.Collections.Generic.List<object>>());
 
         // Limit to prevent abuse (max 100 grids per request)
         if (coordList.Count > 100)
@@ -201,25 +202,23 @@ public static class MapEndpoints
         var cacheKey = $"overlays:{tenantId}:{mapId}:{coordsKey}";
 
         // Try to get from cache first
-        if (cache.TryGetValue(cacheKey, out List<object>? cachedResponse) && cachedResponse != null)
+        if (cache.TryGetValue(cacheKey, out List<OverlayResponseItem>? cachedResponse) && cachedResponse != null)
         {
             logger.LogDebug("GetOverlays: Cache hit for {CoordCount} coords on map {MapId}", coordList.Count, mapId);
-            return Results.Json(cachedResponse);
+            return Results.Json(cachedResponse, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<OverlayResponseItem>>());
         }
 
         // Cache miss - fetch from database
         var overlays = await overlayRepository.GetOverlaysForGridsAsync(mapId, coordList);
 
         // Transform to API response format with base64-encoded data
-        var response = overlays.Select(o => new
-        {
-            MapId = o.MapId,
-            X = o.Coord.X,
-            Y = o.Coord.Y,
-            Type = o.OverlayType,
-            Data = Convert.ToBase64String(o.Data),
-            UpdatedAt = o.UpdatedAt
-        }).Cast<object>().ToList();
+        var response = overlays.Select(o => new OverlayResponseItem(
+            MapId: o.MapId,
+            X: o.Coord.X,
+            Y: o.Coord.Y,
+            Type: o.OverlayType,
+            Data: Convert.ToBase64String(o.Data),
+            UpdatedAt: o.UpdatedAt)).ToList();
 
         // Cache for 30 minutes with sliding expiration
         var cacheOptions = new MemoryCacheEntryOptions()
@@ -232,7 +231,7 @@ public static class MapEndpoints
         logger.LogDebug("GetOverlays: Cache miss for {CoordCount} coords on map {MapId}, found {OverlayCount} overlays",
             coordList.Count, mapId, response.Count);
 
-        return Results.Json(response);
+        return Results.Json(response, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<OverlayResponseItem>>());
     }
 
     private static async Task<IResult> GetConfig(
@@ -297,17 +296,16 @@ public static class MapEndpoints
         }
 
         var config = await configRepository.GetConfigAsync();
-        var response = new
-        {
-            Title = config.Title,
-            Permissions = permissions,
-            TenantRole = tenantRole,
-            MainMapId = config.MainMapId,
-            AllowGridUpdates = config.AllowGridUpdates,
-            AllowNewMaps = config.AllowNewMaps
-        };
+        var response = new GetConfigResponse(
+            Title: config.Title,
+            Permissions: permissions,
+            TenantRole: tenantRole,
+            MainMapId: config.MainMapId,
+            AllowGridUpdates: config.AllowGridUpdates,
+            AllowNewMaps: config.AllowNewMaps
+        );
 
-        return Results.Json(response);
+        return Results.Json(response, ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GetConfigResponse>());
     }
 
     private static async Task<IResult> GetMaps(
@@ -326,27 +324,25 @@ public static class MapEndpoints
         var maps = await mapRepository.GetAllMapsAsync();
         var tileCounts = await tileRepository.GetTileCountsByMapAsync(); // zoom-0 = mapped cells
         var visibleMaps = maps.Where(m => !m.Hidden)
-            .Select(m => new
-            {
-                ID = m.Id,
-                MapInfo = new
-                {
-                    Name = m.Name,
-                    Hidden = m.Hidden,
-                    Priority = m.Priority,
-                    Revision = revisionCache.Get(m.Id),  // Include current revision for initial cache setup
-                    IsMainMap = config.MainMapId.HasValue && config.MainMapId.Value == m.Id,
-                    DefaultStartX = m.DefaultStartX,
-                    DefaultStartY = m.DefaultStartY
-                },
-                Size = tileCounts.GetValueOrDefault(m.Id)  // zoom-0 tile count, shown in the map selector
-            })
+            .Select(m => new GetMapsItem(
+                ID: m.Id,
+                MapInfo: new GetMapsItem2(
+                    Name: m.Name,
+                    Hidden: m.Hidden,
+                    Priority: m.Priority,
+                    Revision: revisionCache.Get(m.Id),  // Include current revision for initial cache setup
+                    IsMainMap: config.MainMapId.HasValue && config.MainMapId.Value == m.Id,
+                    DefaultStartX: m.DefaultStartX,
+                    DefaultStartY: m.DefaultStartY
+                ),
+                Size: tileCounts.GetValueOrDefault(m.Id)  // zoom-0 tile count, shown in the map selector
+            ))
             .OrderByDescending(x => x.MapInfo.Priority)  // Higher priority first (e.g., 1, 0, -1)
             .ThenByDescending(x => x.Size)               // Most-mapped first within a priority band
             .ThenBy(x => x.MapInfo.Name)
             .ToList();
 
-        return Results.Json(visibleMaps);
+        return Results.Json(visibleMaps, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Api.Json.GetMapsItem>>());
     }
 
     private static async Task<IResult> WipeTile(
@@ -595,7 +591,7 @@ public static class MapEndpoints
 
                 if (chunk.Count >= initialTileChunkSize)
                 {
-                    var json = JsonSerializer.Serialize(chunk);
+                    var json = JsonSerializer.Serialize(chunk, ApiJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.TileCacheDto>>());
                     await context.Response.WriteAsync($"data: {json}\n\n");
                     await context.Response.Body.FlushAsync();
                     chunk.Clear();
@@ -605,7 +601,7 @@ public static class MapEndpoints
             // Send any remaining tiles in the final chunk.
             if (chunk.Count > 0)
             {
-                var json = JsonSerializer.Serialize(chunk);
+                var json = JsonSerializer.Serialize(chunk, ApiJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.TileCacheDto>>());
                 await context.Response.WriteAsync($"data: {json}\n\n");
                 await context.Response.Body.FlushAsync();
             }
@@ -626,7 +622,7 @@ public static class MapEndpoints
             var initialJsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             foreach (var kv in tenantRevisions)
             {
-                var irJson = JsonSerializer.Serialize(new { MapId = kv.Key, Revision = kv.Value }, initialJsonOptions);
+                var irJson = JsonSerializer.Serialize(new WatchGridUpdatesResponse( MapId: kv.Key, Revision: kv.Value ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse>(initialJsonOptions));
                 await context.Response.WriteAsync($"event: mapRevision\ndata: {irJson}\n\n");
             }
             await context.Response.Body.FlushAsync();
@@ -640,7 +636,7 @@ public static class MapEndpoints
             logger.LogDebug("SSE: Sending character snapshot for tenant {TenantId} with {Count} characters", tenantId, allCharacters.Count);
             // Send characters in the same format as CharacterModel (nested Position)
             // to match what the frontend expects
-            var snapshotJson = JsonSerializer.Serialize(allCharacters);
+            var snapshotJson = JsonSerializer.Serialize(allCharacters, ApiJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.Models.Character>>());
             logger.LogDebug("SSE: Snapshot JSON length: {Length}", snapshotJson.Length);
             await context.Response.WriteAsync($"event: charactersSnapshot\ndata: {snapshotJson}\n\n");
             await context.Response.Body.FlushAsync();
@@ -751,7 +747,7 @@ public static class MapEndpoints
                         // source and later mapRevision events aren't filtered out
                         tenantMapIds.Add(merge.To);
                         tenantMapIds.Add(merge.From);
-                        var mergeJson = JsonSerializer.Serialize(merge, jsonOptions);
+                        var mergeJson = JsonSerializer.Serialize(merge, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.MergeDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: merge\ndata: {mergeJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -771,21 +767,19 @@ public static class MapEndpoints
                         // upsert it straight into its map list. IsMainMap is deliberately
                         // omitted (config lookup here would be stale on this long-lived
                         // scope) — the client preserves its known value.
-                        var mapUpdateDto = new
-                        {
-                            ID = mapInfo.Id,
-                            MapInfo = new
-                            {
-                                Name = mapInfo.Name,
-                                Hidden = mapInfo.Hidden,
-                                Priority = mapInfo.Priority,
-                                Revision = revisionCache.Get(mapInfo.Id),
-                                DefaultStartX = mapInfo.DefaultStartX,
-                                DefaultStartY = mapInfo.DefaultStartY
-                            },
-                            Size = 0
-                        };
-                        var mapJson = JsonSerializer.Serialize(mapUpdateDto, jsonOptions);
+                        var mapUpdateDto = new WatchGridUpdatesResponse2(
+                            ID: mapInfo.Id,
+                            MapInfo: new WatchGridUpdatesItem(
+                                Name: mapInfo.Name,
+                                Hidden: mapInfo.Hidden,
+                                Priority: mapInfo.Priority,
+                                Revision: revisionCache.Get(mapInfo.Id),
+                                DefaultStartX: mapInfo.DefaultStartX,
+                                DefaultStartY: mapInfo.DefaultStartY
+                            ),
+                            Size: 0
+                        );
+                        var mapJson = JsonSerializer.Serialize(mapUpdateDto, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse2>(jsonOptions));
                         await context.Response.WriteAsync($"event: mapUpdate\ndata: {mapJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -798,8 +792,8 @@ public static class MapEndpoints
                     // Check if this map belongs to the tenant
                     if (tenantMapIds.Contains(mapId))
                     {
-                        var deleteDto = new { Id = mapId };
-                        var deleteJson = JsonSerializer.Serialize(deleteDto, jsonOptions);
+                        var deleteDto = new WatchGridUpdatesResponse3( Id: mapId );
+                        var deleteJson = JsonSerializer.Serialize(deleteDto, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(jsonOptions));
                         await context.Response.WriteAsync($"event: mapDelete\ndata: {deleteJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -813,7 +807,7 @@ public static class MapEndpoints
                     {
                         // {"mapId","revision"} as before; ZoomQ bumps add "cells" (the regenerated
                         // zoom-0 cells, null-omitted), so viewers refresh only those tiles
-                        var revisionJson = JsonSerializer.Serialize(revision, jsonOptions);
+                        var revisionJson = JsonSerializer.Serialize(revision, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.MapRevisionDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: mapRevision\ndata: {revisionJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -825,7 +819,7 @@ public static class MapEndpoints
                 {
                     if (customMarker.TenantId == tenantId)
                     {
-                        var markerJson = JsonSerializer.Serialize(customMarker, jsonOptions);
+                        var markerJson = JsonSerializer.Serialize(customMarker, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.CustomMarkerEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: customMarkerCreated\ndata: {markerJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -837,7 +831,7 @@ public static class MapEndpoints
                 {
                     if (customMarkerUpdate.TenantId == tenantId)
                     {
-                        var markerJson = JsonSerializer.Serialize(customMarkerUpdate, jsonOptions);
+                        var markerJson = JsonSerializer.Serialize(customMarkerUpdate, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.CustomMarkerEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: customMarkerUpdated\ndata: {markerJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -849,8 +843,8 @@ public static class MapEndpoints
                 {
                     if (markerDeleteEvent.TenantId == tenantId)
                     {
-                        var deleteDto = new { Id = markerDeleteEvent.Id };
-                        var deleteJson = JsonSerializer.Serialize(deleteDto, jsonOptions);
+                        var deleteDto = new WatchGridUpdatesResponse3( Id: markerDeleteEvent.Id );
+                        var deleteJson = JsonSerializer.Serialize(deleteDto, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(jsonOptions));
                         await context.Response.WriteAsync($"event: customMarkerDeleted\ndata: {deleteJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -862,7 +856,7 @@ public static class MapEndpoints
                 {
                     if (ping.TenantId == tenantId)
                     {
-                        var pingJson = JsonSerializer.Serialize(ping, jsonOptions);
+                        var pingJson = JsonSerializer.Serialize(ping, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.PingEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: pingCreated\ndata: {pingJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -874,8 +868,8 @@ public static class MapEndpoints
                 {
                     if (pingDeleteEvent.TenantId == tenantId)
                     {
-                        var deleteDto = new { Id = pingDeleteEvent.Id };
-                        var deleteJson = JsonSerializer.Serialize(deleteDto, jsonOptions);
+                        var deleteDto = new WatchGridUpdatesResponse3( Id: pingDeleteEvent.Id );
+                        var deleteJson = JsonSerializer.Serialize(deleteDto, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(jsonOptions));
                         await context.Response.WriteAsync($"event: pingDeleted\ndata: {deleteJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -887,7 +881,7 @@ public static class MapEndpoints
                 {
                     if (road.TenantId == tenantId)
                     {
-                        var roadJson = JsonSerializer.Serialize(road, jsonOptions);
+                        var roadJson = JsonSerializer.Serialize(road, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.RoadEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: roadCreated\ndata: {roadJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -899,7 +893,7 @@ public static class MapEndpoints
                 {
                     if (updatedRoad.TenantId == tenantId)
                     {
-                        var roadJson = JsonSerializer.Serialize(updatedRoad, jsonOptions);
+                        var roadJson = JsonSerializer.Serialize(updatedRoad, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.RoadEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: roadUpdated\ndata: {roadJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -911,8 +905,8 @@ public static class MapEndpoints
                 {
                     if (roadDeleteEvent.TenantId == tenantId)
                     {
-                        var deleteDto = new { Id = roadDeleteEvent.Id };
-                        var deleteJson = JsonSerializer.Serialize(deleteDto, jsonOptions);
+                        var deleteDto = new WatchGridUpdatesResponse3( Id: roadDeleteEvent.Id );
+                        var deleteJson = JsonSerializer.Serialize(deleteDto, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(jsonOptions));
                         await context.Response.WriteAsync($"event: roadDeleted\ndata: {deleteJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -924,7 +918,7 @@ public static class MapEndpoints
                 {
                     if (overlay.TenantId == tenantId)
                     {
-                        var overlayJson = JsonSerializer.Serialize(overlay, jsonOptions);
+                        var overlayJson = JsonSerializer.Serialize(overlay, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.OverlayEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: overlayUpdated\ndata: {overlayJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -939,7 +933,7 @@ public static class MapEndpoints
                     if (notification.TenantId == tenantId &&
                         (notification.UserId == null || notification.UserId == userId))
                     {
-                        var notificationJson = JsonSerializer.Serialize(notification, jsonOptions);
+                        var notificationJson = JsonSerializer.Serialize(notification, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.NotificationEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: notificationCreated\ndata: {notificationJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -953,7 +947,7 @@ public static class MapEndpoints
                     if (updatedNotification.TenantId == tenantId &&
                         (updatedNotification.UserId == null || updatedNotification.UserId == userId))
                     {
-                        var updatedJson = JsonSerializer.Serialize(updatedNotification, jsonOptions);
+                        var updatedJson = JsonSerializer.Serialize(updatedNotification, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.NotificationEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: notificationUpdated\ndata: {updatedJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -962,8 +956,8 @@ public static class MapEndpoints
                 // Check for notification read events
                 while (notificationRead.TryRead(out var notificationId))
                 {
-                    var readDto = new { Id = notificationId };
-                    var readJson = JsonSerializer.Serialize(readDto, jsonOptions);
+                    var readDto = new WatchGridUpdatesResponse3( Id: notificationId );
+                    var readJson = JsonSerializer.Serialize(readDto, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(jsonOptions));
                     await context.Response.WriteAsync($"event: notificationRead\ndata: {readJson}\n\n");
                     await context.Response.Body.FlushAsync();
                 }
@@ -971,8 +965,8 @@ public static class MapEndpoints
                 // Check for notification dismissed events
                 while (notificationDismissed.TryRead(out var dismissedId))
                 {
-                    var dismissDto = new { Id = dismissedId };
-                    var dismissJson = JsonSerializer.Serialize(dismissDto, jsonOptions);
+                    var dismissDto = new WatchGridUpdatesResponse3( Id: dismissedId );
+                    var dismissJson = JsonSerializer.Serialize(dismissDto, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(jsonOptions));
                     await context.Response.WriteAsync($"event: notificationDismissed\ndata: {dismissJson}\n\n");
                     await context.Response.Body.FlushAsync();
                 }
@@ -983,7 +977,7 @@ public static class MapEndpoints
                 {
                     if (timerEvent.TenantId == tenantId)
                     {
-                        var timerJson = JsonSerializer.Serialize(timerEvent, jsonOptions);
+                        var timerJson = JsonSerializer.Serialize(timerEvent, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.TimerEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: timerCreated\ndata: {timerJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -995,7 +989,7 @@ public static class MapEndpoints
                 {
                     if (timerUpdate.TenantId == tenantId)
                     {
-                        var timerJson = JsonSerializer.Serialize(timerUpdate, jsonOptions);
+                        var timerJson = JsonSerializer.Serialize(timerUpdate, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.TimerEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: timerUpdated\ndata: {timerJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -1007,7 +1001,7 @@ public static class MapEndpoints
                 {
                     if (timerDone.TenantId == tenantId)
                     {
-                        var timerJson = JsonSerializer.Serialize(timerDone, jsonOptions);
+                        var timerJson = JsonSerializer.Serialize(timerDone, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.TimerEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: timerCompleted\ndata: {timerJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -1016,8 +1010,8 @@ public static class MapEndpoints
                 // Check for timer deletion events
                 while (timerDeleted.TryRead(out var timerId))
                 {
-                    var deleteDto = new { Id = timerId };
-                    var deleteJson = JsonSerializer.Serialize(deleteDto, jsonOptions);
+                    var deleteDto = new WatchGridUpdatesResponse3( Id: timerId );
+                    var deleteJson = JsonSerializer.Serialize(deleteDto, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse3>(jsonOptions));
                     await context.Response.WriteAsync($"event: timerDeleted\ndata: {deleteJson}\n\n");
                     await context.Response.Body.FlushAsync();
                 }
@@ -1028,7 +1022,7 @@ public static class MapEndpoints
                 {
                     if (gameMarker.TenantId == tenantId)
                     {
-                        var markerJson = JsonSerializer.Serialize(gameMarker, jsonOptions);
+                        var markerJson = JsonSerializer.Serialize(gameMarker, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.MarkerEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: markerCreated\ndata: {markerJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -1040,7 +1034,7 @@ public static class MapEndpoints
                 {
                     if (gameMarkerUpdate.TenantId == tenantId)
                     {
-                        var markerJson = JsonSerializer.Serialize(gameMarkerUpdate, jsonOptions);
+                        var markerJson = JsonSerializer.Serialize(gameMarkerUpdate, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.MarkerEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: markerUpdated\ndata: {markerJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -1052,7 +1046,7 @@ public static class MapEndpoints
                 {
                     if (gameMarkerDelete.TenantId == tenantId)
                     {
-                        var deleteJson = JsonSerializer.Serialize(gameMarkerDelete, jsonOptions);
+                        var deleteJson = JsonSerializer.Serialize(gameMarkerDelete, ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.MarkerDeleteEventDto>(jsonOptions));
                         await context.Response.WriteAsync($"event: markerDeleted\ndata: {deleteJson}\n\n");
                         await context.Response.Body.FlushAsync();
                     }
@@ -1111,12 +1105,11 @@ public static class MapEndpoints
                         characterDeltaBatch.Count, characterDeletions.Count);
                     
                     // Send in the same format as initial snapshot (Character with nested Position)
-                    var deltaPayload = new
-                    {
-                        Updates = characterDeltaBatch.Values.ToList(),
-                        Deletions = characterDeletions.ToList()
-                    };
-                    var deltaJson = JsonSerializer.Serialize(deltaPayload);
+                    var deltaPayload = new WatchGridUpdatesResponse4(
+                        Updates: characterDeltaBatch.Values.ToList(),
+                        Deletions: characterDeletions.ToList()
+                    );
+                    var deltaJson = JsonSerializer.Serialize(deltaPayload, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.WatchGridUpdatesResponse4>());
                     await context.Response.WriteAsync($"event: characterDelta\ndata: {deltaJson}\n\n");
                     await context.Response.Body.FlushAsync();
                     
@@ -1131,7 +1124,7 @@ public static class MapEndpoints
                 {
                     if (tileBatch.Count > 0)
                     {
-                        var batchJson = JsonSerializer.Serialize(tileBatch);
+                        var batchJson = JsonSerializer.Serialize(tileBatch, ApiJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.TileCacheDto>>());
                         await context.Response.WriteAsync($"data: {batchJson}\n\n");
                         await context.Response.Body.FlushAsync();
                         tileBatch.Clear();
@@ -1560,9 +1553,9 @@ public static class MapEndpoints
     }
 
     // Request DTOs for admin endpoints
-    private record WipeTileRequest(int map, int x, int y);
-    private record SetCoordsRequest(int map, int fx, int fy, int tx, int ty);
-    private record MarkerIdRequest(int id);
+    internal record WipeTileRequest(int map, int x, int y);
+    internal record SetCoordsRequest(int map, int fx, int fy, int tx, int ty);
+    internal record MarkerIdRequest(int id);
 
     // Overlay offset endpoints
     private static async Task<IResult> GetOverlayOffset(
@@ -1597,8 +1590,8 @@ public static class MapEndpoints
     }
 
     // DTOs for overlay offset
-    private record OverlayOffsetResponse(int CurrentMapId, int OverlayMapId, double OffsetX, double OffsetY);
-    private record SaveOverlayOffsetRequest(int CurrentMapId, int OverlayMapId, double OffsetX, double OffsetY);
+    internal record OverlayOffsetResponse(int CurrentMapId, int OverlayMapId, double OffsetX, double OffsetY);
+    internal record SaveOverlayOffsetRequest(int CurrentMapId, int OverlayMapId, double OffsetX, double OffsetY);
 
     /// <summary>
     /// Get grid IDs for tiles in a specified bounds.
@@ -1626,17 +1619,17 @@ public static class MapEndpoints
 
         try
         {
-            // Query grids within the bounds for the specified map
-            // Global query filter automatically applies tenant isolation
+            // Query grids within the bounds for the specified map (current tenant only)
+            var tenantId = db.CurrentTenantId;
             var grids = await db.Grids
                 .AsNoTracking()
-                .Where(g => g.Map == mapId &&
+                .Where(g => g.TenantId == tenantId && g.Map == mapId &&
                            g.CoordX >= minX && g.CoordX <= maxX &&
                            g.CoordY >= minY && g.CoordY <= maxY)
-                .Select(g => new { x = g.CoordX, y = g.CoordY, gridId = g.Id })
+                .Select(g => new GetGridIdsItem( g.CoordX, g.CoordY, g.Id ))
                 .ToListAsync();
 
-            return Results.Json(grids);
+            return Results.Json(grids, ApiJson.WebTypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Api.Json.GetGridIdsItem>>());
         }
         catch (Exception ex)
         {

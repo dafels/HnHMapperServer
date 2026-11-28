@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -42,7 +43,7 @@ public static partial class PublicContributionEndpoints
             if (!context.Request.HasFormContentType)
             {
                 logger.LogWarning("Contribution rejected: Invalid content type from {IP}", AnonymizeIp(clientIp));
-                return Results.BadRequest(new { error = "Invalid content type. Expected multipart/form-data" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Invalid content type. Expected multipart/form-data" ));
             }
 
             var form = await context.Request.ReadFormAsync();
@@ -51,7 +52,7 @@ public static partial class PublicContributionEndpoints
             if (file == null || file.Length == 0)
             {
                 logger.LogWarning("Contribution rejected: No file provided from {IP}", AnonymizeIp(clientIp));
-                return Results.BadRequest(new { error = "No file provided" });
+                return Results.BadRequest(new FoodUploadResponse( error: "No file provided" ));
             }
 
             // Validate file extension
@@ -59,7 +60,7 @@ public static partial class PublicContributionEndpoints
             if (!originalFileName.EndsWith(".hmap", StringComparison.OrdinalIgnoreCase))
             {
                 logger.LogWarning("Contribution rejected: Invalid extension '{FileName}' from {IP}", originalFileName, AnonymizeIp(clientIp));
-                return Results.BadRequest(new { error = "Invalid file type. Only .hmap files are accepted" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Invalid file type. Only .hmap files are accepted" ));
             }
 
             // Validate file size
@@ -79,14 +80,14 @@ public static partial class PublicContributionEndpoints
             if (bytesRead < HmapSignature.Length)
             {
                 logger.LogWarning("Contribution rejected: File too small to contain signature from {IP}", AnonymizeIp(clientIp));
-                return Results.BadRequest(new { error = "Invalid .hmap file: file too small" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Invalid .hmap file: file too small" ));
             }
 
             var fileSignature = System.Text.Encoding.ASCII.GetString(signatureBuffer);
             if (fileSignature != HmapSignature)
             {
                 logger.LogWarning("Contribution rejected: Invalid signature '{Signature}' from {IP}", fileSignature, AnonymizeIp(clientIp));
-                return Results.BadRequest(new { error = "Invalid .hmap file: signature mismatch" });
+                return Results.BadRequest(new FoodUploadResponse( error: "Invalid .hmap file: signature mismatch" ));
             }
 
             // Reset stream position for full file read
@@ -116,28 +117,26 @@ public static partial class PublicContributionEndpoints
             }
 
             // Create metadata
-            var metadata = new
-            {
-                originalFileName = originalFileName,
-                uploadTimestamp = timestamp.ToString("O"),
-                clientIp = AnonymizeIp(clientIp),
-                fileSizeBytes = file.Length,
-                publicMapSlug = slug,
-                contributionId = contributionId
-            };
+            var metadata = new HandleContributionResponse(
+                originalFileName: originalFileName,
+                uploadTimestamp: timestamp.ToString("O"),
+                clientIp: AnonymizeIp(clientIp),
+                fileSizeBytes: file.Length,
+                publicMapSlug: slug,
+                contributionId: contributionId
+            );
 
-            await File.WriteAllTextAsync(metadataPath, JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true }));
+            await File.WriteAllTextAsync(metadataPath, JsonSerializer.Serialize(metadata, ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.HandleContributionResponse>(new JsonSerializerOptions { WriteIndented = true })));
 
             logger.LogInformation(
                 "Contribution accepted: {ContributionId} ({Size} bytes) for slug '{Slug}' from {IP}",
                 contributionId, file.Length, slug, AnonymizeIp(clientIp));
 
-            return Results.Ok(new
-            {
-                success = true,
-                contributionId = contributionId,
-                message = "Thank you for your contribution!"
-            });
+            return Results.Ok(new HandleContributionResponse2(
+                success: true,
+                contributionId: contributionId,
+                message: "Thank you for your contribution!"
+            ));
         }
         catch (Exception ex)
         {

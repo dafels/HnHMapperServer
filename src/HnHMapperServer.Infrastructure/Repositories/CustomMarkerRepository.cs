@@ -39,9 +39,10 @@ public class CustomMarkerRepository : ICustomMarkerRepository
     /// </summary>
     public async Task<List<CustomMarker>> GetByMapIdAsync(int mapId)
     {
+        var tenantId = _tenantContext.GetCurrentTenantId();
         return await _context.CustomMarkers
             .AsNoTracking()
-            .Where(m => m.MapId == mapId)
+            .Where(m => m.TenantId == tenantId && m.MapId == mapId)
             .OrderByDescending(m => m.PlacedAt)
             .Select(m => new CustomMarker
             {
@@ -68,9 +69,10 @@ public class CustomMarkerRepository : ICustomMarkerRepository
     /// </summary>
     public async Task<List<CustomMarker>> GetByCreatorAsync(string username)
     {
+        var tenantId = _tenantContext.GetCurrentTenantId();
         return await _context.CustomMarkers
             .AsNoTracking()
-            .Where(m => m.CreatedBy == username)
+            .Where(m => m.TenantId == tenantId && m.CreatedBy == username)
             .OrderByDescending(m => m.PlacedAt)
             .Select(m => new CustomMarker
             {
@@ -157,9 +159,10 @@ public class CustomMarkerRepository : ICustomMarkerRepository
     /// </summary>
     public async Task<bool> ExistsAsync(int id)
     {
+        var tenantId = _tenantContext.GetCurrentTenantId();
         return await _context.CustomMarkers
             .AsNoTracking()
-            .AnyAsync(m => m.Id == id);
+            .AnyAsync(m => m.TenantId == tenantId && m.Id == id);
     }
 
     /// <summary>

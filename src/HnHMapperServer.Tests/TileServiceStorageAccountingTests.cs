@@ -38,7 +38,7 @@ public class TileServiceStorageAccountingTests : IDisposable
         var accessor = new Mock<IHttpContextAccessor>();
         accessor.Setup(x => x.HttpContext).Returns(httpContext);
         _db = new ApplicationDbContext(
-            new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options,
+            SqliteInMemory.CreateOptions(),
             accessor.Object);
 
         var tenantContext = new Mock<ITenantContextAccessor>();

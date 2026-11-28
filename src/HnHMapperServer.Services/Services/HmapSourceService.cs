@@ -124,13 +124,13 @@ public class HmapSourceService : IHmapSourceService
 
     public async Task<HmapSourceDto?> GetAsync(int id)
     {
-        var entity = await _dbContext.HmapSources.FindAsync(id);
+        var entity = await _dbContext.FindHmapSourceAsync(id);
         return entity == null ? null : MapToDto(entity);
     }
 
     public async Task DeleteAsync(int id)
     {
-        var entity = await _dbContext.HmapSources.FindAsync(id);
+        var entity = await _dbContext.FindHmapSourceAsync(id);
         if (entity == null)
         {
             throw new ArgumentException($"HMap source {id} not found");
@@ -159,7 +159,7 @@ public class HmapSourceService : IHmapSourceService
 
     public async Task<HmapSourceAnalysisDto> AnalyzeAsync(int sourceId)
     {
-        var entity = await _dbContext.HmapSources.FindAsync(sourceId);
+        var entity = await _dbContext.FindHmapSourceAsync(sourceId);
         if (entity == null)
         {
             throw new ArgumentException($"HMap source {sourceId} not found");
@@ -212,7 +212,7 @@ public class HmapSourceService : IHmapSourceService
 
     public async Task<string?> GetFilePathAsync(int id)
     {
-        var entity = await _dbContext.HmapSources.FindAsync(id);
+        var entity = await _dbContext.FindHmapSourceAsync(id);
         if (entity == null)
             return null;
 

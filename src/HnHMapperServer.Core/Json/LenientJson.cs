@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace HnHMapperServer.Core.Json;
 
@@ -70,11 +71,11 @@ public static class LenientJson
     /// <paramref name="repaired"/> reports whether quoting changed the input.
     /// </summary>
     /// <exception cref="JsonException">The payload is not JSON even after quoting.</exception>
-    public static T? Deserialize<T>(string json, JsonSerializerOptions options, out bool repaired)
+    public static T? Deserialize<T>(string json, JsonTypeInfo<T> typeInfo, out bool repaired)
     {
         var normalized = QuoteBareTokens(json);
         repaired = !ReferenceEquals(normalized, json);
-        return JsonSerializer.Deserialize<T>(normalized, options);
+        return JsonSerializer.Deserialize(normalized, typeInfo);
     }
 
     private static bool IsStructural(char c) => c is '{' or '}' or '[' or ']' or ',' or ':';

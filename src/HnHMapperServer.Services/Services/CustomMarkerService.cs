@@ -93,9 +93,13 @@ public partial class CustomMarkerService : ICustomMarkerService
             throw new ArgumentException($"Icon '{dto.Icon}' is not in the allowed icon list.");
         }
 
-        // Resolve GridId from coordinates
+        // Resolve GridId from coordinates (current tenant only)
+        var tenantId = _context.CurrentTenantId;
+        var mapId = dto.MapId;
+        var coordX = dto.CoordX;
+        var coordY = dto.CoordY;
         var grid = await _context.Grids
-            .FirstOrDefaultAsync(g => g.Map == dto.MapId && g.CoordX == dto.CoordX && g.CoordY == dto.CoordY);
+            .FirstOrDefaultAsync(g => g.TenantId == tenantId && g.Map == mapId && g.CoordX == coordX && g.CoordY == coordY);
 
         if (grid == null)
         {

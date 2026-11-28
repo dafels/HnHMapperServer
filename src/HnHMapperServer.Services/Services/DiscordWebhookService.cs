@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
+using HnHMapperServer.Services.Json;
 
 namespace HnHMapperServer.Services.Services;
 
@@ -71,21 +72,20 @@ public class DiscordWebhookService : IDiscordWebhookService
                 embed["url"] = embedData.Url;
 
             if (embedData.Thumbnail != null)
-                embed["thumbnail"] = new { url = embedData.Thumbnail.Url };
+                embed["thumbnail"] = new SendNotificationResponse( url: embedData.Thumbnail.Url );
 
             if (embedData.Image != null)
-                embed["image"] = new { url = embedData.Image.Url };
+                embed["image"] = new SendNotificationResponse( url: embedData.Image.Url );
 
             if (embedData.Footer != null)
-                embed["footer"] = new { text = embedData.Footer.Text };
+                embed["footer"] = new SendNotificationResponse2( text: embedData.Footer.Text );
 
             if (embedData.Fields != null && embedData.Fields.Count > 0)
-                embed["fields"] = embedData.Fields.Select(f => new { name = f.Name, value = f.Value, inline = f.Inline }).ToArray();
+                embed["fields"] = embedData.Fields.ToArray(); // [JsonPropertyName]s: name, value, inline
 
-            var payload = new
-            {
-                embeds = new[] { embed }
-            };
+            var payload = new SendNotificationResponse3(
+                embeds: new[] { embed }
+            );
 
             var httpClient = _httpClientFactory.CreateClient();
             httpClient.Timeout = TimeSpan.FromSeconds(10);
@@ -96,7 +96,7 @@ public class DiscordWebhookService : IDiscordWebhookService
 
             // Use PostAsJsonAsync like the test webhook (which works).
             // The webhook URL embeds its token; never log it. Spans mask it via SensitiveUrlRedactor (ServiceDefaults).
-            var response = await httpClient.PostAsJsonAsync(webhookUrl, payload);
+            var response = await httpClient.PostAsJsonAsync(webhookUrl, payload, ServicesJson.ClientTypeInfo<global::HnHMapperServer.Services.Json.SendNotificationResponse3>());
 
             // Log response for debugging
             var responseBody = await response.Content.ReadAsStringAsync();
@@ -153,31 +153,28 @@ public class DiscordWebhookService : IDiscordWebhookService
 
         try
         {
-            var testEmbed = new
-            {
-                title = channel == DiscordNotificationChannel.Cookbook
+            var testEmbed = new TestWebhookItem(
+                title: channel == DiscordNotificationChannel.Cookbook
                     ? "🍳 Test Notification"
                     : "✅ Test Notification",
-                description = channel == DiscordNotificationChannel.Cookbook
+                description: channel == DiscordNotificationChannel.Cookbook
                     ? "Your Discord webhook is configured correctly! You will receive notifications here when new foods are discovered in the cookbook."
                     : "Your Discord webhook is configured correctly! You will receive notifications here when timers expire.",
-                color = 3066993, // Green color
-                footer = new
-                {
-                    text = "HavenMap Discord Integration"
-                },
-                timestamp = DateTime.UtcNow.ToString("O")
-            };
+                color: 3066993, // Green color
+                footer: new SendNotificationResponse2(
+                    text: "HavenMap Discord Integration"
+                ),
+                timestamp: DateTime.UtcNow.ToString("O")
+            );
 
-            var payload = new
-            {
-                embeds = new[] { testEmbed }
-            };
+            var payload = new TestWebhookResponse(
+                embeds: new[] { testEmbed }
+            );
 
             var httpClient = _httpClientFactory.CreateClient();
             httpClient.Timeout = TimeSpan.FromSeconds(10);
 
-            var response = await httpClient.PostAsJsonAsync(webhookUrl, payload);
+            var response = await httpClient.PostAsJsonAsync(webhookUrl, payload, ServicesJson.ClientTypeInfo<global::HnHMapperServer.Services.Json.TestWebhookResponse>());
 
             if (response.IsSuccessStatusCode)
             {
@@ -264,7 +261,7 @@ public class DiscordWebhookService : IDiscordWebhookService
         {
             try
             {
-                var actionData = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(notification.ActionData);
+                var actionData = JsonSerializer.Deserialize(notification.ActionData, ServicesJson.TypeInfo<global::System.Collections.Generic.Dictionary<string, global::System.Text.Json.JsonElement>>());
                 if (actionData != null)
                 {
                     int? markerId = actionData.TryGetValue("markerId", out var markerIdElement) && markerIdElement.ValueKind != JsonValueKind.Null
@@ -348,7 +345,7 @@ public class DiscordWebhookService : IDiscordWebhookService
         {
             try
             {
-                var actionData = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(notification.ActionData);
+                var actionData = JsonSerializer.Deserialize(notification.ActionData, ServicesJson.TypeInfo<global::System.Collections.Generic.Dictionary<string, global::System.Text.Json.JsonElement>>());
                 if (actionData != null)
                 {
                     int? customMarkerId = actionData.TryGetValue("customMarkerId", out var customMarkerIdElement) && customMarkerIdElement.ValueKind != JsonValueKind.Null

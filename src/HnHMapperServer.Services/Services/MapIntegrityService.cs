@@ -119,11 +119,16 @@ public class MapIntegrityService : IMapIntegrityService
             };
 
             // Owners for a capped sample of cells — indexed point lookups, a handful per issue.
+            var issueTenantId = group.Key.TenantId;
+            var issueMap = group.Key.Map;
             foreach (var cell in cells.Take(SampleCellCap))
             {
+                // Plain locals: the query precompiler cannot read members of an anonymous grouping key.
+                var cellX = cell.CoordX;
+                var cellY = cell.CoordY;
                 var owners = await _db.Grids.IgnoreQueryFilters()
-                    .Where(g => g.TenantId == group.Key.TenantId && g.Map == group.Key.Map
-                                && g.CoordX == cell.CoordX && g.CoordY == cell.CoordY)
+                    .Where(g => g.TenantId == issueTenantId && g.Map == issueMap
+                                && g.CoordX == cellX && g.CoordY == cellY)
                     .Select(g => g.Id)
                     .ToListAsync(ct);
                 issue.SampleCells.Add(new ContestedCellDto { X = cell.CoordX, Y = cell.CoordY, GridIds = owners });
@@ -193,8 +198,9 @@ public class MapIntegrityService : IMapIntegrityService
             ct.ThrowIfCancellationRequested();
 
             // One query per tenant: all zoom-0 rows, grouped per map in memory.
+            var groupTenantId = tenantGroup.Key;
             var rows = await _db.Tiles.IgnoreQueryFilters()
-                .Where(t => t.TenantId == tenantGroup.Key && t.Zoom == 0 && t.File != "")
+                .Where(t => t.TenantId == groupTenantId && t.Zoom == 0 && t.File != "")
                 .Select(t => new ZoomZeroRow(t.MapId, t.CoordX, t.CoordY, t.Cache, t.File))
                 .ToListAsync(ct);
             var rowsByMap = rows.GroupBy(r => r.MapId).ToDictionary(g => g.Key, g => g.ToList());
@@ -325,7 +331,6 @@ public class MapIntegrityService : IMapIntegrityService
     }
 
     /// <summary>Zoom-0 tile row as the pyramid scans read it.</summary>
-    private sealed record ZoomZeroRow(int MapId, int CoordX, int CoordY, long Cache, string File);
 
     /// <summary>
     /// Answers "does the file this row names exist?" exactly as tile generation resolves it
@@ -1088,3 +1093,7 @@ public class MapIntegrityService : IMapIntegrityService
         }
     }
 }
+
+/// <summary>A live zoom-0 tile row (MapIntegrityService). Top-level and internal: the generated precompiled-query
+/// code constructs it, and the precompiler cannot resolve nested types.</summary>
+internal sealed record ZoomZeroRow(int MapId, int CoordX, int CoordY, long Cache, string File);

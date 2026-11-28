@@ -11,7 +11,8 @@ using HnHMapperServer.Infrastructure.Data;
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
+using HnHMapperServer.Services.Json;
 
 namespace HnHMapperServer.Services.Services;
 
@@ -157,15 +158,17 @@ public partial class FoodCatalogService : IFoodCatalogService
 
         var catalog = await _cache.GetOrCreateAsync(CatalogCacheKey(tenantId), async _ =>
         {
-            // Query filters scope both sets to the current tenant. Variants are fetched
+            // Both sets scoped to the current tenant. Variants are fetched
             // whole: counts, per-world counts, and per-world representative values are
             // aggregated in one pass (this runs only on cache rebuild).
             var foods = await _dbContext.Foods
                 .AsNoTracking()
+                .Where(f => f.TenantId == tenantId)
                 .ToListAsync(ct);
 
             var variantsByFood = (await _dbContext.FoodVariants
                     .AsNoTracking()
+                    .Where(v => v.TenantId == tenantId)
                     .ToListAsync(ct))
                 .ToLookup(v => v.FoodId);
 
@@ -214,10 +217,9 @@ public partial class FoodCatalogService : IFoodCatalogService
 
     public async Task<CookbookStatusDto> GetStatusAsync(string tenantId, CancellationToken ct = default)
     {
-        var query = _dbContext.Foods.IgnoreQueryFilters().Where(f => f.TenantId == tenantId);
-        var count = await query.CountAsync(ct);
+        var count = await _dbContext.Foods.IgnoreQueryFilters().Where(f => f.TenantId == tenantId).CountAsync(ct);
         DateTime? lastImportedAt = count > 0
-            ? await query.MaxAsync(f => (DateTime?)f.ImportedAt, ct)
+            ? await _dbContext.Foods.IgnoreQueryFilters().Where(f => f.TenantId == tenantId).MaxAsync(f => (DateTime?)f.ImportedAt, ct)
             : null;
         var variantCount = count > 0
             ? await _dbContext.FoodVariants.IgnoreQueryFilters()
@@ -226,7 +228,7 @@ public partial class FoodCatalogService : IFoodCatalogService
             : 0;
         // Worlds is a primitive collection (JSON TEXT); EF translates Count via json_each.
         var untaggedFoods = count > 0
-            ? await query.Where(f => f.Worlds.Count == 0).CountAsync(ct)
+            ? await _dbContext.Foods.IgnoreQueryFilters().Where(f => f.TenantId == tenantId && f.Worlds.Count == 0).CountAsync(ct)
             : 0;
         var untaggedVariants = count > 0
             ? await _dbContext.FoodVariants.IgnoreQueryFilters()
@@ -450,9 +452,9 @@ public partial class FoodCatalogService : IFoodCatalogService
 
         var stats = await _cache.GetOrCreateAsync(ConditionStatsCacheKey(tenantId), async _ =>
         {
-            // Query filters scope both sets to the current tenant.
-            var foods = await _dbContext.Foods.AsNoTracking().ToListAsync(ct);
-            var variants = await _dbContext.FoodVariants.AsNoTracking().ToListAsync(ct);
+            // Both sets scoped to the current tenant.
+            var foods = await _dbContext.Foods.AsNoTracking().Where(f => f.TenantId == tenantId).ToListAsync(ct);
+            var variants = await _dbContext.FoodVariants.AsNoTracking().Where(v => v.TenantId == tenantId).ToListAsync(ct);
             var variantsByFood = variants.ToLookup(v => v.FoodId);
 
             return foods
@@ -521,10 +523,11 @@ public partial class FoodCatalogService : IFoodCatalogService
 
     public async Task<List<FoodVariantDto>> GetVariationsAsync(int foodId, CancellationToken ct = default)
     {
-        // Query filter scopes to the current tenant, so foreign food ids return empty.
+        // Scoped to the current tenant, so foreign food ids return empty.
+        var tenantId = _tenantContext.GetCurrentTenantId();
         var variants = await _dbContext.FoodVariants
             .AsNoTracking()
-            .Where(v => v.FoodId == foodId)
+            .Where(v => v.TenantId == tenantId && v.FoodId == foodId)
             .ToListAsync(ct);
 
         var contributorNames = await ResolveContributorNamesAsync(variants, ct);
@@ -573,6 +576,7 @@ public partial class FoodCatalogService : IFoodCatalogService
         var contributorIds = new HashSet<string>(StringComparer.Ordinal);
         await foreach (var contributors in _dbContext.FoodVariants
             .AsNoTracking()
+            .Where(v => v.TenantId == tenantId)
             .Select(v => v.Contributors)
             .AsAsyncEnumerable()
             .WithCancellation(ct))
@@ -584,7 +588,7 @@ public partial class FoodCatalogService : IFoodCatalogService
         }
         var contributorNames = await ResolveContributorNamesAsync(contributorIds, ct);
 
-        // Query filter scopes to the current tenant. Deliberately uncached: the flat
+        // Scoped to the current tenant. Deliberately uncached: the flat
         // view's Web-side cache refetches per tenant only every few minutes, and holding
         // a second ~50k-DTO list per tenant in this process buys nothing for that rate.
         var pending = new List<FoodVariantDto>();
@@ -592,6 +596,7 @@ public partial class FoodCatalogService : IFoodCatalogService
 
         await foreach (var v in _dbContext.FoodVariants
             .AsNoTracking()
+            .Where(v => v.TenantId == tenantId)
             .OrderBy(v => v.FoodId)
             .AsAsyncEnumerable()
             .WithCancellation(ct))
@@ -768,7 +773,7 @@ public partial class FoodCatalogService : IFoodCatalogService
                 return snapshot == null ? result : await ImportSnapshotAsync(snapshot, tenantId, result, ct);
             }
 
-            records = doc.RootElement.Deserialize<List<SourceFoodRecord>>(JsonOpts);
+            records = doc.RootElement.Deserialize(ServicesJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Services.Services.FoodCatalogService.SourceFoodRecord>>(JsonOpts));
         }
         catch (JsonException ex)
         {
@@ -787,7 +792,7 @@ public partial class FoodCatalogService : IFoodCatalogService
         {
             try
             {
-                wiki = await JsonSerializer.DeserializeAsync<Dictionary<string, WikiPage>>(wikiJson, JsonOpts, ct);
+                wiki = await JsonSerializer.DeserializeAsync(wikiJson, ServicesJson.TypeInfo<global::System.Collections.Generic.Dictionary<string, global::HnHMapperServer.Services.Services.FoodCatalogService.WikiPage>>(JsonOpts), cancellationToken: ct);
             }
             catch (JsonException ex)
             {
@@ -920,7 +925,7 @@ public partial class FoodCatalogService : IFoodCatalogService
         CookbookExportDto? snapshot = null;
         try
         {
-            snapshot = root.Deserialize<CookbookExportDto>(JsonOpts);
+            snapshot = root.Deserialize(ServicesJson.TypeInfo<global::HnHMapperServer.Core.DTOs.CookbookExportDto>(JsonOpts));
         }
         catch (JsonException)
         {
@@ -1463,7 +1468,7 @@ public partial class FoodCatalogService : IFoodCatalogService
             try
             {
                 await using var stream = File.OpenRead(path);
-                return await JsonSerializer.DeserializeAsync<Dictionary<string, WikiPage>>(stream, JsonOpts, ct);
+                return await JsonSerializer.DeserializeAsync(stream, ServicesJson.TypeInfo<global::System.Collections.Generic.Dictionary<string, global::HnHMapperServer.Services.Services.FoodCatalogService.WikiPage>>(JsonOpts), cancellationToken: ct);
             }
             catch (Exception ex)
             {
@@ -2068,7 +2073,7 @@ public partial class FoodCatalogService : IFoodCatalogService
 
     // Source-file shapes (kept in the source vocabulary; translation to entities happens here).
 
-    private sealed class SourceFoodRecord
+    internal sealed class SourceFoodRecord
     {
         public string? ItemName { get; set; }
         public string? ResourceName { get; set; }
@@ -2078,19 +2083,19 @@ public partial class FoodCatalogService : IFoodCatalogService
         public List<SourceIngredient>? Ingredients { get; set; }
     }
 
-    private sealed class SourceFep
+    internal sealed class SourceFep
     {
         public string? Name { get; set; }
         public decimal Value { get; set; }
     }
 
-    private sealed class SourceIngredient
+    internal sealed class SourceIngredient
     {
         public string? Name { get; set; }
         public decimal Percentage { get; set; }
     }
 
-    private sealed class WikiPage
+    internal sealed class WikiPage
     {
         public string? Title { get; set; }
         public string? Url { get; set; }

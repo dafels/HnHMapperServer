@@ -54,11 +54,8 @@ public class MapRegionWipeService : IMapRegionWipeService
             Y2 = y2
         };
 
-        preview.Grids = await InBoxGrids(tenantId, mapId, x1, y1, x2, y2).CountAsync(ct);
-
-        var inBoxGridIds = await InBoxGrids(tenantId, mapId, x1, y1, x2, y2)
-            .Select(g => g.Id)
-            .ToListAsync(ct);
+        var inBoxGridIds = await InBoxGridIdsAsync(tenantId, mapId, x1, y1, x2, y2, ct);
+        preview.Grids = inBoxGridIds.Count;
         preview.Markers = await CountMarkersOnGridsAsync(tenantId, inBoxGridIds, ct);
 
         preview.Zoom0Tiles = await _db.Tiles.IgnoreQueryFilters()
@@ -110,9 +107,7 @@ public class MapRegionWipeService : IMapRegionWipeService
         };
 
         // Captured up front — the rows are gone by the time files are deleted / counts reported.
-        var inBoxGridIds = await InBoxGrids(tenantId, mapId, x1, y1, x2, y2)
-            .Select(g => g.Id)
-            .ToListAsync(ct);
+        var inBoxGridIds = await InBoxGridIdsAsync(tenantId, mapId, x1, y1, x2, y2, ct);
 
         var inBoxTileFiles = await _db.Tiles.IgnoreQueryFilters()
             .Where(t => t.TenantId == tenantId && t.MapId == mapId && t.Zoom == 0
@@ -207,10 +202,13 @@ public class MapRegionWipeService : IMapRegionWipeService
         }
     }
 
-    private IQueryable<GridDataEntity> InBoxGrids(string tenantId, int mapId, int x1, int y1, int x2, int y2)
+    // The whole query in one place (a helper returning IQueryable for callers to compose cannot be precompiled).
+    private Task<List<string>> InBoxGridIdsAsync(string tenantId, int mapId, int x1, int y1, int x2, int y2, CancellationToken ct)
         => _db.Grids.IgnoreQueryFilters()
             .Where(g => g.TenantId == tenantId && g.Map == mapId
-                        && g.CoordX >= x1 && g.CoordX <= x2 && g.CoordY >= y1 && g.CoordY <= y2);
+                        && g.CoordX >= x1 && g.CoordX <= x2 && g.CoordY >= y1 && g.CoordY <= y2)
+            .Select(g => g.Id)
+            .ToListAsync(ct);
 
     private async Task<int> CountMarkersOnGridsAsync(string tenantId, List<string> gridIds, CancellationToken ct)
     {

@@ -3,6 +3,10 @@
 ###############################################################################
 * text=auto
 
+# Shell scripts run inside Linux images (docker/api.Dockerfile runs scripts/ef-aot-generate.sh): always LF, also in
+# Windows checkouts with core.autocrlf, or sh fails on the CRs.
+*.sh text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

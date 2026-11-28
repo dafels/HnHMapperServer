@@ -108,7 +108,7 @@ public partial class TenantProvisioningService : ITenantProvisioningService
         var owned = await _db.TenantUsers
             .IgnoreQueryFilters()
             .Join(_db.Tenants.IgnoreQueryFilters().Where(t => t.IsActive), tu => tu.TenantId, t => t.Id, (tu, t) => tu)
-            .CountAsync(tu => tu.UserId == ownerUserId && tu.JoinedAt != default && tu.RoleString == adminRole, cancellationToken);
+            .CountAsync(tu => tu.UserId == ownerUserId && tu.JoinedAt != DateTime.MinValue && tu.RoleString == adminRole, cancellationToken);
         if (owned >= maxOwned)
             return new TenantProvisionResult(TenantProvisionOutcome.CapReached, null, null,
                 $"You already administer {owned} map{(owned == 1 ? "" : "s")} - the limit is {maxOwned}. Ask a superadmin if you need more.");

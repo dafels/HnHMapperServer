@@ -4,7 +4,8 @@ using HnHMapperServer.Core.DTOs;
 using HnHMapperServer.Core.Interfaces;
 using HnHMapperServer.Core.Models;
 using HnHMapperServer.Services.Interfaces;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
+using HnHMapperServer.Services.Json;
 
 namespace HnHMapperServer.Services.Services;
 
@@ -76,7 +77,7 @@ public partial class RoadService : IRoadService
         {
             MapId = dto.MapId,
             Name = SanitizeString(dto.Name),
-            Waypoints = JsonSerializer.Serialize(clampedWaypoints, JsonOptions),
+            Waypoints = JsonSerializer.Serialize(clampedWaypoints, ServicesJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.RoadWaypointDto>>(JsonOptions)),
             CreatedBy = currentUsername,
             CreatedAt = now,
             UpdatedAt = now,
@@ -122,7 +123,7 @@ public partial class RoadService : IRoadService
 
         // Update fields (CreatedAt is immutable)
         existing.Name = SanitizeString(dto.Name);
-        existing.Waypoints = JsonSerializer.Serialize(clampedWaypoints, JsonOptions);
+        existing.Waypoints = JsonSerializer.Serialize(clampedWaypoints, ServicesJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.RoadWaypointDto>>(JsonOptions));
         existing.Hidden = dto.Hidden;
         existing.UpdatedAt = DateTime.UtcNow;
 
@@ -235,7 +236,7 @@ public partial class RoadService : IRoadService
 
         try
         {
-            return JsonSerializer.Deserialize<List<RoadWaypointDto>>(waypointsJson, JsonOptions)
+            return JsonSerializer.Deserialize(waypointsJson, ServicesJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.RoadWaypointDto>>(JsonOptions))
                    ?? new List<RoadWaypointDto>();
         }
         catch

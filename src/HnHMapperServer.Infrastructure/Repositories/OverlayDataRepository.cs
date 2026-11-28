@@ -20,14 +20,7 @@ public class OverlayDataRepository : IOverlayDataRepository
     {
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.OverlayData.AsNoTracking();
-
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(o => o.TenantId == currentTenantId);
-        }
-
-        var entities = await query
+        var entities = await _context.OverlayData.AsNoTracking().Where(o => o.TenantId == currentTenantId)
             .Where(o => o.MapId == mapId && o.CoordX == x && o.CoordY == y)
             .ToListAsync();
 
@@ -51,14 +44,7 @@ public class OverlayDataRepository : IOverlayDataRepository
         var xCoords = coordList.Select(c => c.X).Distinct().ToList();
         var yCoords = coordList.Select(c => c.Y).Distinct().ToList();
 
-        var query = _context.OverlayData.AsNoTracking();
-
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(o => o.TenantId == currentTenantId);
-        }
-
-        var entities = await query
+        var entities = await _context.OverlayData.AsNoTracking().Where(o => o.TenantId == currentTenantId)
             .Where(o => o.MapId == mapId && xCoords.Contains(o.CoordX) && yCoords.Contains(o.CoordY))
             .ToListAsync();
 
@@ -74,14 +60,7 @@ public class OverlayDataRepository : IOverlayDataRepository
     {
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.OverlayData.AsNoTracking();
-
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(o => o.TenantId == currentTenantId);
-        }
-
-        return await query
+        return await _context.OverlayData.AsNoTracking().Where(o => o.TenantId == currentTenantId)
             .Where(o => o.MapId == mapId)
             .Select(o => o.OverlayType)
             .Distinct()
@@ -103,13 +82,15 @@ public class OverlayDataRepository : IOverlayDataRepository
             var mapIds = chunk.Select(o => o.MapId).Distinct().ToList();
             var tenantIds = chunk.Select(o => o.TenantId).Distinct().ToList();
 
-            var existing = await _context.OverlayData
+            var existingRows = await _context.OverlayData
                 .IgnoreQueryFilters()
                 .Where(o => mapIds.Contains(o.MapId)
                          && xCoords.Contains(o.CoordX)
                          && yCoords.Contains(o.CoordY)
                          && tenantIds.Contains(o.TenantId))
-                .ToDictionaryAsync(o => (o.MapId, o.CoordX, o.CoordY, o.OverlayType, o.TenantId));
+                .ToListAsync();
+            // Keyed in memory: the query precompiler cannot name a tuple key type (ToDictionaryAsync).
+            var existing = existingRows.ToDictionary(o => (o.MapId, o.CoordX, o.CoordY, o.OverlayType, o.TenantId));
 
             foreach (var overlay in chunk)
             {
@@ -137,14 +118,7 @@ public class OverlayDataRepository : IOverlayDataRepository
     {
         var currentTenantId = _tenantContext.GetCurrentTenantId();
 
-        var query = _context.OverlayData.Where(o => o.MapId == mapId);
-
-        if (!string.IsNullOrEmpty(currentTenantId))
-        {
-            query = query.Where(o => o.TenantId == currentTenantId);
-        }
-
-        var overlays = await query.ToListAsync();
+        var overlays = await _context.OverlayData.Where(o => o.MapId == mapId).Where(o => o.TenantId == currentTenantId).ToListAsync();
         _context.OverlayData.RemoveRange(overlays);
         await _context.SaveChangesAsync();
     }

@@ -14,6 +14,7 @@ using HnHMapperServer.Core.Extensions;
 using HnHMapperServer.Core.Constants;
 using HnHMapperServer.Core.Interfaces;
 using HnHMapperServer.Core.DTOs;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -51,7 +52,7 @@ public static class IdentityEndpoints
 		ApplicationDbContext db)
 	{
 		if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
-			return Results.BadRequest(new { error = "Missing username or password" });
+			return Results.BadRequest(new FoodUploadResponse( error: "Missing username or password" ));
 
 		var user = await userManager.FindByNameAsync(request.Username);
 		if (user == null)
@@ -87,25 +88,23 @@ public static class IdentityEndpoints
 				.Select(tp => tp.Permission.ToClaimValue())
 				.ToListAsync();
 
-			tenants.Add(new
-			{
-				tenantId = tenant.Id,
-				tenantName = tenant.Name,
-				role = tenantUser.Role.ToClaimValue(),
-				permissions = permissions
-			});
+			tenants.Add(new LoginResponse(
+				tenantId: tenant.Id,
+				tenantName: tenant.Name,
+				role: tenantUser.Role.ToClaimValue(),
+				permissions: permissions
+			));
 		}
 
 		// Check if user is unassigned (no tenants)
 		var hasNoTenant = tenants.Count == 0;
 
-		return Results.Ok(new
-		{
-			userId = user.Id,
-			username = user.UserName,
-			tenants = tenants,
-			hasNoTenant = hasNoTenant
-		});
+		return Results.Ok(new LoginResponse2(
+			userId: user.Id,
+			username: user.UserName,
+			tenants: tenants,
+			hasNoTenant: hasNoTenant
+		));
 	}
 
 	private static async Task<IResult> Logout(SignInManager<ApplicationUser> signInManager)
@@ -132,15 +131,15 @@ public static class IdentityEndpoints
 	{
 		// Validate inputs
 		if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
-			return Results.BadRequest(new { error = "Username and password are required" });
+			return Results.BadRequest(new FoodUploadResponse( error: "Username and password are required" ));
 
 		// Password validation (6+ chars minimum)
 		if (request.Password.Length < 6)
-			return Results.BadRequest(new { error = "Password must be at least 6 characters long" });
+			return Results.BadRequest(new FoodUploadResponse( error: "Password must be at least 6 characters long" ));
 
 		var discordName = request.DiscordName?.Trim() ?? string.Empty;
 		if (discordName.Length < 2 || discordName.Length > 32)
-			return Results.BadRequest(new { error = "Discord name is required (2-32 characters)" });
+			return Results.BadRequest(new FoodUploadResponse( error: "Discord name is required (2-32 characters)" ));
 
 		var inviteCode = request.InviteCode?.Trim();
 		var hasInvitation = !string.IsNullOrWhiteSpace(inviteCode);
@@ -150,20 +149,20 @@ public static class IdentityEndpoints
 			// Validate BEFORE creating the account so a dead link never leaves an orphan user behind
 			var invitation = await invitationService.ValidateInvitationAsync(inviteCode!);
 			if (!invitation.IsValid)
-				return Results.BadRequest(new { error = invitation.ErrorMessage ?? "Invitation is invalid or expired" });
+				return Results.BadRequest(new FoodUploadResponse( error: invitation.ErrorMessage ?? "Invitation is invalid or expired" ));
 		}
 		else
 		{
 			// Superadmin-managed (SuperAdmin → Sign-in & onboarding); deployment config only seeds the default
 			var policy = await authSettings.GetPolicyAsync();
 			if (!policy.SelfRegistrationEnabled)
-				return Results.Json(new { error = "Registration requires an invitation link" }, statusCode: StatusCodes.Status403Forbidden);
+				return Results.Json(new FoodUploadResponse( error: "Registration requires an invitation link" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>(), statusCode: StatusCodes.Status403Forbidden);
 		}
 
 		// Check if username already exists
 		var existingUser = await userManager.FindByNameAsync(request.Username);
 		if (existingUser != null)
-			return Results.Conflict(new { error = "Username already exists" });
+			return Results.Conflict(new FoodUploadResponse( error: "Username already exists" ));
 
 		var user = new ApplicationUser
 		{
@@ -178,7 +177,7 @@ public static class IdentityEndpoints
 		if (!result.Succeeded)
 		{
 			var errors = string.Join(", ", result.Errors.Select(e => e.Description));
-			return Results.BadRequest(new { error = errors });
+			return Results.BadRequest(new FoodUploadResponse( error: errors ));
 		}
 
 		await auditService.LogAsync(new AuditEntry
@@ -193,14 +192,13 @@ public static class IdentityEndpoints
 		if (!hasInvitation)
 		{
 			// No invite: the account exists, the welcome screen offers "create a map" / "join with a code"
-			return Results.Created($"/api/auth/users/{user.UserName}", new
-			{
-				userId = user.Id,
-				username = user.UserName,
-				joined = false,
-				awaitingAssignment = true,
-				message = "Registration successful."
-			});
+			return Results.Created($"/api/auth/users/{user.UserName}", new RegisterResponse(
+				userId: user.Id,
+				username: user.UserName,
+				joined: false,
+				awaitingAssignment: true,
+				message: "Registration successful."
+			));
 		}
 
 		var redeem = await membershipService.RedeemInvitationAsync(inviteCode!, user.Id);
@@ -209,39 +207,37 @@ public static class IdentityEndpoints
 			// The link died between validation and redemption (revoked / last use taken). The account still
 			// exists and can redeem another link from the welcome screen.
 			logger.LogWarning("User {UserId} registered but invite redemption failed: {Error}", user.Id, redeem.Error);
-			return Results.Created($"/api/auth/users/{user.UserName}", new
-			{
-				userId = user.Id,
-				username = user.UserName,
-				joined = false,
-				awaitingAssignment = true,
-				inviteError = redeem.Error,
-				message = "Account created, but the invitation could no longer be used."
-			});
+			return Results.Created($"/api/auth/users/{user.UserName}", new RegisterResponse2(
+				userId: user.Id,
+				username: user.UserName,
+				joined: false,
+				awaitingAssignment: true,
+				inviteError: redeem.Error,
+				message: "Account created, but the invitation could no longer be used."
+			));
 		}
 
-		return Results.Created($"/api/auth/users/{user.UserName}", new
-		{
-			userId = user.Id,
-			username = user.UserName,
-			joined = true,
-			tenantId = redeem.TenantId,
-			tenantName = redeem.TenantName,
-			permissions = redeem.Permissions.Select(p => p.ToClaimValue()).ToList(),
-			message = $"Welcome to {redeem.TenantName}."
-		});
+		return Results.Created($"/api/auth/users/{user.UserName}", new RegisterResponse3(
+			userId: user.Id,
+			username: user.UserName,
+			joined: true,
+			tenantId: redeem.TenantId,
+			tenantName: redeem.TenantName,
+			permissions: redeem.Permissions.Select(p => p.ToClaimValue()).ToList(),
+			message: $"Welcome to {redeem.TenantName}."
+		));
 	}
 
 	private static IResult Me(ClaimsPrincipal user)
 	{
 		var isAuth = user.Identity?.IsAuthenticated ?? false;
 		if (!isAuth)
-			return Results.Json(new { authenticated = false }, statusCode: 401);
+			return Results.Json(new MeResponse( authenticated: false ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.MeResponse>(), statusCode: 401);
 
 		var username = user.Identity?.Name ?? string.Empty;
 		var roles = user.Claims.Where(c => c.Type == ClaimTypes.Role).Select(c => c.Value).ToArray();
 		var auths = user.Claims.Where(c => c.Type == "auth").Select(c => c.Value).ToArray();
-		return Results.Ok(new { authenticated = true, username, roles, auths });
+		return Results.Ok(new MeResponse2( authenticated: true, username: username, roles: roles, auths: auths ));
 	}
 
 	/// <summary>
@@ -264,7 +260,7 @@ public static class IdentityEndpoints
 		var tenantUsers = await db.TenantUsers
 			.IgnoreQueryFilters()
 			.Include(tu => tu.Permissions)
-			.Where(tu => tu.UserId == identityUser.Id && tu.JoinedAt != default)
+			.Where(tu => tu.UserId == identityUser.Id && tu.JoinedAt != DateTime.MinValue)
 			.OrderBy(tu => tu.JoinedAt)
 			.ToListAsync();
 
@@ -278,18 +274,17 @@ public static class IdentityEndpoints
 			if (tenant == null || !tenant.IsActive)
 				continue;
 
-			tenants.Add(new
-			{
-				tenantId = tenant.Id,
-				tenantName = tenant.Name,
-				role = tenantUser.Role.ToClaimValue(),
-				permissions = tenantUser.Permissions.Select(p => p.Permission.ToClaimValue()).ToList(),
-				storageUsageMB = tenant.CurrentStorageMB,
-				storageQuotaMB = tenant.StorageQuotaMB,
-				isActive = tenant.IsActive,
-				joinedAt = tenantUser.JoinedAt,
-				joinSource = tenantUser.JoinSource
-			});
+			tenants.Add(new GetUserTenantsResponse(
+				tenantId: tenant.Id,
+				tenantName: tenant.Name,
+				role: tenantUser.Role.ToClaimValue(),
+				permissions: tenantUser.Permissions.Select(p => p.Permission.ToClaimValue()).ToList(),
+				storageUsageMB: tenant.CurrentStorageMB,
+				storageQuotaMB: tenant.StorageQuotaMB,
+				isActive: tenant.IsActive,
+				joinedAt: tenantUser.JoinedAt,
+				joinSource: tenantUser.JoinSource
+			));
 		}
 
 		return Results.Ok(tenants);
@@ -308,7 +303,7 @@ public static class IdentityEndpoints
 		ApplicationDbContext db)
 	{
 		if (string.IsNullOrWhiteSpace(request.TenantId))
-			return Results.BadRequest(new { error = "Tenant ID is required" });
+			return Results.BadRequest(new FoodUploadResponse( error: "Tenant ID is required" ));
 
 		var userName = user.Identity?.Name;
 		if (string.IsNullOrEmpty(userName))
@@ -344,12 +339,11 @@ public static class IdentityEndpoints
 			await userManager.UpdateAsync(identityUser);
 		}
 
-		return Results.Ok(new
-		{
-			selectedTenant = request.TenantId,
-			role = tenantUser.Role.ToClaimValue(),
-			permissions = permissions.Select(p => p.ToClaimValue()).ToList()
-		});
+		return Results.Ok(new SelectTenantResponse(
+			selectedTenant: request.TenantId,
+			role: tenantUser.Role.ToClaimValue(),
+			permissions: permissions.Select(p => p.ToClaimValue()).ToList()
+		));
 	}
 
 	// GET /api/user/tokens - list own tokens (no plaintext)
@@ -369,7 +363,7 @@ public static class IdentityEndpoints
 		var tenantId = user.FindFirst(AuthorizationConstants.ClaimTypes.TenantId)?.Value;
 		if (string.IsNullOrEmpty(tenantId))
 		{
-			return Results.BadRequest(new { error = "Unable to determine your tenant. Please logout and login again." });
+			return Results.BadRequest(new FoodUploadResponse( error: "Unable to determine your tenant. Please logout and login again." ));
 		}
 
 		// Get the prefix configuration for URL construction (GLOBAL setting)
@@ -388,14 +382,13 @@ public static class IdentityEndpoints
 		var tokens = await db.Tokens
 			.Where(t => t.UserId == identityUser.Id && t.TenantId == tenantId)
 			.ToListAsync();
-		var items = tokens.Select(t => new
-		{
-			Value = t.DisplayToken ?? t.Id, // Return full token with tenant prefix
-			Permissions = permissions,
-			Url = string.IsNullOrEmpty(prefix)
+		var items = tokens.Select(t => new GetOwnTokensItem(
+			Value: t.DisplayToken ?? t.Id, // Return full token with tenant prefix
+			Permissions: permissions,
+			Url: string.IsNullOrEmpty(prefix)
 				? $"/client/{t.DisplayToken ?? t.Id}"
 				: $"{prefix}/client/{t.DisplayToken ?? t.Id}"
-		}).ToList();
+		)).ToList();
 
 		return Results.Ok(items);
 	}
@@ -417,7 +410,7 @@ public static class IdentityEndpoints
 		var tenantId = user.FindFirst(AuthorizationConstants.ClaimTypes.TenantId)?.Value;
 		if (string.IsNullOrEmpty(tenantId))
 		{
-			return Results.BadRequest(new { error = "Unable to determine your tenant. Please logout and login again." });
+			return Results.BadRequest(new FoodUploadResponse( error: "Unable to determine your tenant. Please logout and login again." ));
 		}
 
 		// Use TokenService to create token with tenant prefix
@@ -431,7 +424,7 @@ public static class IdentityEndpoints
 		// Get the prefix configuration for URL construction (GLOBAL setting)
 		var prefix = await configRepository.GetGlobalValueAsync("prefix") ?? string.Empty;
 		var url = string.IsNullOrEmpty(prefix) ? $"/client/{fullToken}" : $"{prefix}/client/{fullToken}";
-		return Results.Ok(new { Success = true, Token = fullToken, Url = url });
+		return Results.Ok(new CreateOwnTokenResponse( Success: true, Token: fullToken, Url: url ));
 	}
 
 	// POST /api/auth/change-password - change own password
@@ -443,11 +436,11 @@ public static class IdentityEndpoints
 	{
 		// Validate inputs
 		if (string.IsNullOrWhiteSpace(request.CurrentPassword) || string.IsNullOrWhiteSpace(request.NewPassword))
-			return Results.BadRequest(new { error = "Current password and new password are required" });
+			return Results.BadRequest(new FoodUploadResponse( error: "Current password and new password are required" ));
 
 		// Validate new password length
 		if (request.NewPassword.Length < 6)
-			return Results.BadRequest(new { error = "New password must be at least 6 characters long" });
+			return Results.BadRequest(new FoodUploadResponse( error: "New password must be at least 6 characters long" ));
 
 		// Get current user
 		var userName = user.Identity?.Name;
@@ -465,11 +458,11 @@ public static class IdentityEndpoints
 		{
 			var errors = string.Join(", ", result.Errors.Select(e => e.Description));
 			logger.LogWarning("Password change failed for user {Username}: {Errors}", userName, errors);
-			return Results.BadRequest(new { error = errors });
+			return Results.BadRequest(new FoodUploadResponse( error: errors ));
 		}
 
 		logger.LogInformation("Password changed successfully for user {Username}", userName);
-		return Results.Ok(new { message = "Password changed successfully" });
+		return Results.Ok(new ChangePasswordResponse( message: "Password changed successfully" ));
 	}
 
 	private static string ComputeSha256(string value)

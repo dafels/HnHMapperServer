@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using SixLabors.ImageSharp.Processing;
+using HnHMapperServer.Services.Json;
 
 namespace HnHMapperServer.Services.Services;
 
@@ -609,10 +610,10 @@ public class PublicMapTenantImportService : IPublicMapTenantImportService
         try
         {
             var json = await File.ReadAllTextAsync(markersPath, cancellationToken);
-            markers = JsonSerializer.Deserialize<List<PublicMapMarkerDto>>(json, new JsonSerializerOptions
+            markers = JsonSerializer.Deserialize(json, ServicesJson.TypeInfo<global::System.Collections.Generic.List<global::HnHMapperServer.Core.DTOs.PublicMapMarkerDto>>(new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
-            });
+            }));
         }
         catch (Exception ex)
         {

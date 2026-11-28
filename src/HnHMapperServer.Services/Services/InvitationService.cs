@@ -32,7 +32,7 @@ public class InvitationService : IInvitationService
     public async Task<InvitationDto> CreateInvitationAsync(string tenantId, string createdBy, int? expiresInDays = null, int? maxUses = null, string? preset = null)
     {
         // Verify tenant exists and is active
-        var tenant = await _context.Tenants.FindAsync(tenantId);
+        var tenant = await _context.FindTenantAsync(tenantId);
         if (tenant == null)
         {
             throw new ArgumentException($"Tenant {tenantId} not found");
@@ -80,7 +80,7 @@ public class InvitationService : IInvitationService
             return null;
         }
 
-        var tenant = await _context.Tenants.FindAsync(invitation.TenantId);
+        var tenant = await _context.FindTenantAsync(invitation.TenantId);
         return MapToDto(invitation, tenant?.Name ?? invitation.TenantId);
     }
 
@@ -107,13 +107,13 @@ public class InvitationService : IInvitationService
         if (invitation.ExpiresAt < DateTime.UtcNow)
             return Invalid("Invitation has expired");
 
-        var tenant = await _context.Tenants.FindAsync(invitation.TenantId);
+        var tenant = await _context.FindTenantAsync(invitation.TenantId);
         if (tenant == null || !tenant.IsActive)
             return Invalid("This map is no longer active");
 
         var memberCount = await _context.TenantUsers
             .IgnoreQueryFilters()
-            .CountAsync(tu => tu.TenantId == tenant.Id && tu.JoinedAt != default);
+            .CountAsync(tu => tu.TenantId == tenant.Id && tu.JoinedAt != DateTime.MinValue);
 
         return new ValidateInvitationDto
         {
@@ -130,7 +130,7 @@ public class InvitationService : IInvitationService
     public async Task<List<InvitationDto>> GetTenantInvitationsAsync(string tenantId)
     {
         var invitations = await _invitationRepository.GetByTenantIdAsync(tenantId);
-        var tenant = await _context.Tenants.FindAsync(tenantId);
+        var tenant = await _context.FindTenantAsync(tenantId);
         var tenantName = tenant?.Name ?? tenantId;
 
         return invitations.Select(i => MapToDto(i, tenantName)).ToList();
@@ -174,15 +174,29 @@ public class InvitationService : IInvitationService
                         && (i.MaxUses == null || i.UseCount < i.MaxUses))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(i => i.UseCount, i => i.UseCount + 1)
-                .SetProperty(i => i.UsedAt, now)
+                .SetProperty(i => i.UsedAt, (DateTime?)now)
                 .SetProperty(i => i.UsedBy, redeemerUserId), cancellationToken);
 
         if (affected == 0)
             return null;
 
-        // ExecuteUpdate bypasses the change tracker: reload whatever copy the tracker holds
-        var invitation = await _context.TenantInvitations.FirstAsync(i => i.InviteCode == inviteCode, cancellationToken);
-        await _context.Entry(invitation).ReloadAsync(cancellationToken);
+        // ExecuteUpdate bypasses the change tracker: refresh whatever copy the tracker holds. (By hand rather than
+        // Entry(x).ReloadAsync(), whose query is built at run time and cannot run in the Native AOT API.)
+        var fresh = await _context.TenantInvitations.AsNoTracking()
+            .FirstAsync(i => i.InviteCode == inviteCode, cancellationToken);
+        var invitation = _context.TenantInvitations.Local.FirstOrDefault(i => i.InviteCode == inviteCode);
+        if (invitation == null)
+        {
+            _context.TenantInvitations.Attach(fresh);
+            invitation = fresh;
+        }
+        else
+        {
+            var entry = _context.Entry(invitation);
+            entry.CurrentValues.SetValues(fresh);
+            entry.OriginalValues.SetValues(fresh);
+            entry.State = EntityState.Unchanged;
+        }
 
         if (invitation.MaxUses.HasValue && invitation.UseCount >= invitation.MaxUses.Value && invitation.Status == "Active")
         {

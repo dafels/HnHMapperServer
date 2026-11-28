@@ -30,7 +30,7 @@ public static class ActiveTenantMembershipResolver
     {
         var candidates = await db.TenantUsers
             .IgnoreQueryFilters()
-            .Where(tu => tu.UserId == userId && tu.JoinedAt != default)
+            .Where(tu => tu.UserId == userId && tu.JoinedAt != DateTime.MinValue)
             .Join(
                 db.Tenants.IgnoreQueryFilters().Where(t => t.IsActive),
                 tu => tu.TenantId,
@@ -66,7 +66,7 @@ public static class ActiveTenantMembershipResolver
     {
         var candidates = await db.TenantUsers
             .IgnoreQueryFilters()
-            .Where(tu => tu.UserId == userId && tu.JoinedAt != default)
+            .Where(tu => tu.UserId == userId && tu.JoinedAt != DateTime.MinValue)
             .Join(
                 db.Tenants.IgnoreQueryFilters().Where(t => t.IsActive),
                 tu => tu.TenantId,

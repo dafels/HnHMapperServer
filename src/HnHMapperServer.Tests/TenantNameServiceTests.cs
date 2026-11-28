@@ -18,9 +18,7 @@ public class TenantNameServiceTests : IDisposable
     public TenantNameServiceTests()
     {
         // Create in-memory database for testing
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
-            .Options;
+        var options = SqliteInMemory.CreateOptions();
 
         _dbContext = new ApplicationDbContext(options);
 

@@ -30,3 +30,24 @@ jobs:
 
       - name: Test
         run: dotnet test --no-build --verbosity normal
+
+  # The production API is a Native AOT binary that runs every query through EF Core's precompiled interceptors
+  # (docker/api.Dockerfile). This job generates them exactly as the image build does and runs the suite through them:
+  # a query the precompiler cannot handle fails here (with the EF tools' explanation) instead of in the Docker job.
+  test-precompiled-queries:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Generate compiled model and precompiled queries
+        run: sh scripts/ef-aot-generate.sh
+
+      - name: Test through the precompiled queries
+        run: dotnet test -p:HnHPrecompiledQueries=true --verbosity normal

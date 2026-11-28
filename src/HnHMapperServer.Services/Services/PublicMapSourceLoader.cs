@@ -56,7 +56,7 @@ public static class PublicMapSourceLoader
 
         foreach (var link in hmapSources)
         {
-            var file = await db.HmapSources.FindAsync(new object?[] { link.HmapSourceId }, cancellationToken);
+            var file = await db.FindHmapSourceAsync(link.HmapSourceId, cancellationToken);
             if (file == null) continue;
 
             var path = Path.Combine(gridStorage, file.FilePath);

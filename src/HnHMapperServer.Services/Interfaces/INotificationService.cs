@@ -32,13 +32,6 @@ public interface INotificationService
     Task<List<NotificationDto>> GetUserNotificationsAsync(string userId, bool includeRead = true, int limit = 50);
 
     /// <summary>
-    /// Query notifications with filtering.
-    /// </summary>
-    /// <param name="query">Query parameters</param>
-    /// <returns>List of notifications matching the query</returns>
-    Task<List<NotificationDto>> QueryAsync(NotificationQuery query);
-
-    /// <summary>
     /// Mark a notification as read.
     /// </summary>
     /// <param name="id">Notification ID</param>
@@ -69,8 +62,7 @@ public interface INotificationService
     Task<int> DeleteAllReadAsync(string userId);
 
     /// <summary>
-    /// Delete expired notifications across all tenants (background cleanup; bypasses the
-    /// tenant query filter, which cannot resolve outside an HTTP request).
+    /// Delete expired notifications across all tenants (background cleanup, no request tenant).
     /// </summary>
     /// <returns>Ids of the deleted notifications, for broadcasting dismissals</returns>
     Task<List<int>> DeleteExpiredAsync();

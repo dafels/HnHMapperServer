@@ -2,6 +2,7 @@ using HnHMapperServer.Infrastructure.Identity;
 using HnHMapperServer.Services.Interfaces;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -43,16 +44,15 @@ public static class TenantSelfServiceEndpoints
 
         return result.Outcome switch
         {
-            TenantProvisionOutcome.Created => Results.Created($"/api/tenants/{result.TenantId}", new
-            {
-                tenantId = result.TenantId,
-                tenantName = result.TenantName
-            }),
-            TenantProvisionOutcome.Disabled => Results.Json(new { error = result.Error }, statusCode: StatusCodes.Status403Forbidden),
-            TenantProvisionOutcome.NotEligible => Results.Json(new { error = result.Error, notEligible = true }, statusCode: StatusCodes.Status403Forbidden),
-            TenantProvisionOutcome.CapReached => Results.Conflict(new { error = result.Error }),
-            TenantProvisionOutcome.InvalidName => Results.BadRequest(new { error = result.Error }),
-            _ => Results.BadRequest(new { error = result.Error ?? "Could not create the map." })
+            TenantProvisionOutcome.Created => Results.Created($"/api/tenants/{result.TenantId}", new CreateOwnTenantResponse(
+                tenantId: result.TenantId,
+                tenantName: result.TenantName
+            )),
+            TenantProvisionOutcome.Disabled => Results.Json(new FoodUploadResponse( error: result.Error ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>(), statusCode: StatusCodes.Status403Forbidden),
+            TenantProvisionOutcome.NotEligible => Results.Json(new CreateOwnTenantResponse2( error: result.Error, notEligible: true ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.CreateOwnTenantResponse2>(), statusCode: StatusCodes.Status403Forbidden),
+            TenantProvisionOutcome.CapReached => Results.Conflict(new FoodUploadResponse( error: result.Error )),
+            TenantProvisionOutcome.InvalidName => Results.BadRequest(new FoodUploadResponse( error: result.Error )),
+            _ => Results.BadRequest(new FoodUploadResponse( error: result.Error ?? "Could not create the map." ))
         };
     }
 
@@ -67,6 +67,6 @@ public static class TenantSelfServiceEndpoints
             return Results.Unauthorized();
 
         var options = await provisioning.GetOptionsAsync(user.Id);
-        return Results.Ok(new { enabled = options.Enabled, eligible = options.Eligible, reason = options.Reason });
+        return Results.Ok(new GetOptionsResponse( enabled: options.Enabled, eligible: options.Eligible, reason: options.Reason ));
     }
 }

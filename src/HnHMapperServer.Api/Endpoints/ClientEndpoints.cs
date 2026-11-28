@@ -14,6 +14,7 @@ using System.Text;
 using Microsoft.AspNetCore.Http.Features;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Png;
+using HnHMapperServer.Api.Json;
 
 namespace HnHMapperServer.Api.Endpoints;
 
@@ -66,14 +67,13 @@ public static partial class ClientEndpoints
             Action = "UploadRejected",
             EntityType = "GridTile",
             EntityId = gridId,
-            NewValue = JsonSerializer.Serialize(new
-            {
-                Reason = reason,
-                ThreatName = threatName,
-                FileName = fileName,
-                FileSizeBytes = fileSizeBytes,
-                ScanEngine = scanEngine
-            })
+            NewValue = JsonSerializer.Serialize(new AuditRejectedUploadResponse(
+                Reason: reason,
+                ThreatName: threatName,
+                FileName: fileName,
+                FileSizeBytes: fileSizeBytes,
+                ScanEngine: scanEngine
+            ), ApiJson.TypeInfo<global::HnHMapperServer.Api.Json.AuditRejectedUploadResponse>())
         });
     }
 
@@ -171,7 +171,7 @@ public static partial class ClientEndpoints
         }
         catch (JsonException)
         {
-            return Results.BadRequest(new { error = "Invalid food upload payload" });
+            return Results.BadRequest(new FoodUploadResponse( error: "Invalid food upload payload" ));
         }
         catch (BadHttpRequestException)
         {
@@ -185,7 +185,7 @@ public static partial class ClientEndpoints
 
         if (records.Count > MaxFoodUploadBatch)
         {
-            return Results.BadRequest(new { error = $"Batch too large (max {MaxFoodUploadBatch} records)" });
+            return Results.BadRequest(new FoodUploadResponse( error: $"Batch too large (max {MaxFoodUploadBatch} records)" ));
         }
 
         var result = await foodCatalogService.IngestClientRecordsAsync(tenantId, userId, records);
@@ -205,7 +205,7 @@ public static partial class ClientEndpoints
                 tenantId, result.NewFoods, result.NewVariants, result.Received);
         }
 
-        return Results.Json(result);
+        return Results.Json(result, ApiJson.WebTypeInfo<global::HnHMapperServer.Core.DTOs.FoodUploadResultDto>());
     }
 
     /// <summary>
@@ -232,7 +232,7 @@ public static partial class ClientEndpoints
 
             try
             {
-                var record = element.Deserialize<FoodUploadRecordDto>(FoodUploadJsonOpts);
+                var record = element.Deserialize(ApiJson.TypeInfo<global::HnHMapperServer.Core.DTOs.FoodUploadRecordDto>(FoodUploadJsonOpts));
                 if (record != null)
                 {
                     records.Add(record);
@@ -305,11 +305,11 @@ public static partial class ClientEndpoints
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("disabled"))
         {
-            return Results.Json(new { error = ex.Message }, statusCode: 403);
+            return Results.Json(new FoodUploadResponse( error: ex.Message ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>(), statusCode: 403);
         }
 
 
-        return Results.Json(response);
+        return Results.Json(response, ApiJson.WebTypeInfo<global::HnHMapperServer.Core.DTOs.GridRequestDto>());
     }
 
     private static async Task<IResult> GridUpload(
@@ -361,7 +361,7 @@ public static partial class ClientEndpoints
         {
             try
             {
-                var ed = JsonSerializer.Deserialize<Dictionary<string, object>>(extraData);
+                var ed = JsonSerializer.Deserialize(extraData, ApiJson.TypeInfo<global::System.Collections.Generic.Dictionary<string, object>>());
                 // Case-insensitive lookup for "season" field (Ender client sends lowercase)
                 object? season = null;
                 if (ed != null)
@@ -418,11 +418,10 @@ public static partial class ClientEndpoints
             await AuditRejectedUploadAsync(auditService, tenantId, userId, id,
                 "FileTooLarge", null, file.FileName, file.Length);
 
-            return Results.Json(new
-            {
-                error = "File too large",
-                detail = $"Tile exceeds maximum size limit of {MaxTileSizeBytes / 1024} KB. Uploaded: {file.Length / 1024} KB."
-            }, statusCode: 400);
+            return Results.Json(new GridUploadResponse(
+                error: "File too large",
+                detail: $"Tile exceeds maximum size limit of {MaxTileSizeBytes / 1024} KB. Uploaded: {file.Length / 1024} KB."
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GridUploadResponse>(), statusCode: 400);
         }
 
         // Read file bytes for validation
@@ -443,11 +442,10 @@ public static partial class ClientEndpoints
             await AuditRejectedUploadAsync(auditService, tenantId, userId, id,
                 "InvalidPng", null, file.FileName, file.Length);
 
-            return Results.Json(new
-            {
-                error = "Invalid file format",
-                detail = "File must be a valid PNG image."
-            }, statusCode: 400);
+            return Results.Json(new GridUploadResponse(
+                error: "Invalid file format",
+                detail: "File must be a valid PNG image."
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GridUploadResponse>(), statusCode: 400);
         }
 
         // --- SECURITY: Image dimension validation & re-encoding ---
@@ -466,11 +464,10 @@ public static partial class ClientEndpoints
                 await AuditRejectedUploadAsync(auditService, tenantId, userId, id,
                     "InvalidDimensions", $"{image.Width}x{image.Height}", file.FileName, file.Length);
 
-                return Results.Json(new
-                {
-                    error = "Invalid tile dimensions",
-                    detail = $"Tile must be {ExpectedTileWidth}x{ExpectedTileHeight} pixels. Uploaded: {image.Width}x{image.Height}."
-                }, statusCode: 400);
+                return Results.Json(new GridUploadResponse(
+                    error: "Invalid tile dimensions",
+                    detail: $"Tile must be {ExpectedTileWidth}x{ExpectedTileHeight} pixels. Uploaded: {image.Width}x{image.Height}."
+                ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GridUploadResponse>(), statusCode: 400);
             }
 
             // Re-encode to strip any embedded payloads (polyglot prevention)
@@ -487,11 +484,10 @@ public static partial class ClientEndpoints
             await AuditRejectedUploadAsync(auditService, tenantId, userId, id,
                 "ImageProcessingFailed", ex.Message, file.FileName, file.Length);
 
-            return Results.Json(new
-            {
-                error = "Invalid image",
-                detail = "Failed to process the uploaded image. Ensure it is a valid PNG file."
-            }, statusCode: 400);
+            return Results.Json(new GridUploadResponse(
+                error: "Invalid image",
+                detail: "Failed to process the uploaded image. Ensure it is a valid PNG file."
+            ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GridUploadResponse>(), statusCode: 400);
         }
 
         var grid = await gridRepository.GetGridAsync(id);
@@ -518,7 +514,7 @@ public static partial class ClientEndpoints
             if (await tileService.HasRenderableTileAsync(grid.Map, grid.Coord, gridStorage))
             {
                 logger.LogWarning("GridUpload: Tile update blocked for grid {GridId} - updates disabled for tenant {TenantId}", id, tenantId);
-                return Results.Json(new { error = "Tile updates are disabled for this tenant" }, statusCode: 403);
+                return Results.Json(new FoodUploadResponse( error: "Tile updates are disabled for this tenant" ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.FoodUploadResponse>(), statusCode: 403);
             }
             // No drawable tile yet - allow the upload
         }
@@ -550,11 +546,10 @@ public static partial class ClientEndpoints
                 await AuditRejectedUploadAsync(auditService, tenantId, userId, id,
                     "QuotaExceeded", null, file.FileName, sanitizedBytes.Length);
 
-                return Results.Json(new
-                {
-                    error = "Storage quota exceeded",
-                    detail = $"Your tenant has reached its storage limit. Current usage: {currentUsage:F2} MB / {quotaLimit} MB. Attempted upload: {fileSizeMB:F2} MB."
-                }, statusCode: 413);
+                return Results.Json(new GridUploadResponse(
+                    error: "Storage quota exceeded",
+                    detail: $"Your tenant has reached its storage limit. Current usage: {currentUsage:F2} MB / {quotaLimit} MB. Attempted upload: {fileSizeMB:F2} MB."
+                ), ApiJson.WebTypeInfo<global::HnHMapperServer.Api.Json.GridUploadResponse>(), statusCode: 413);
             }
 
             grid.NextUpdate = DateTime.UtcNow.AddMinutes(30);
@@ -886,7 +881,7 @@ public static partial class ClientEndpoints
     {
         try
         {
-            return await context.Request.ReadFromJsonAsync<T>(CaseInsensitiveJsonOpts);
+            return await context.Request.ReadFromJsonAsync(ApiJson.TypeInfo<T>(CaseInsensitiveJsonOpts));
         }
         catch (JsonException error)
         {
@@ -913,8 +908,8 @@ public static partial class ClientEndpoints
 
         try
         {
-            var markers = LenientJson.Deserialize<List<Dictionary<string, object>>>(
-                body, CaseInsensitiveJsonOpts, out var repaired);
+            var markers = LenientJson.Deserialize(
+                body, ApiJson.TypeInfo<List<Dictionary<string, object>>>(CaseInsensitiveJsonOpts), out var repaired);
             if (repaired)
                 logger.LogDebug("{Endpoint}: repaired malformed marker payload (bare value tokens quoted)", endpoint);
             return markers;
