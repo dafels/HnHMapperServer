@@ -12,11 +12,16 @@ cd "$(dirname "$0")/.."
 
 dotnet tool restore >/dev/null
 
+startup=src/HnHMapperServer.DesignTime
+
+# dotnet ef reads each project's metadata before it builds anything, which needs obj/project.assets.json: on a fresh
+# checkout (CI) nothing has been restored yet. Restoring the design-time project restores every project it references
+# (Infrastructure, Services, Api and theirs).
+dotnet restore "$startup"
+
 rm -rf src/HnHMapperServer.Infrastructure/AotGenerated \
        src/HnHMapperServer.Services/AotGenerated \
        src/HnHMapperServer.Api/AotGenerated
-
-startup=src/HnHMapperServer.DesignTime
 
 echo "ef-aot-generate: compiled model"
 dotnet ef dbcontext optimize --project src/HnHMapperServer.Infrastructure --startup-project "$startup" \

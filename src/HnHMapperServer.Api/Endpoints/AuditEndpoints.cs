@@ -23,9 +23,8 @@ public static class AuditEndpoints
         group.MapGet("/superadmin/audit-logs", GetAllAuditLogs)
             .RequireAuthorization("SuperadminOnly");
 
-        // Tenant admin endpoint - view audit logs for a specific tenant
-        group.MapGet("/tenants/{tenantId}/audit-logs", GetTenantAuditLogs)
-            .RequireAuthorization("TenantAdmin");
+        // GET /api/tenants/{tenantId}/audit-logs is TenantAdminEndpoints.GetTenantAuditLogs. It was mapped here too,
+        // which made every request to it a 500 (AmbiguousMatchException); Program.cs now logs such duplicates.
     }
 
     /// <summary>
@@ -91,82 +90,6 @@ public static class AuditEndpoints
                     .FirstOrDefaultAsync(t => t.Id == log.TenantId);
                 dto.TenantName = tenant?.Name;
             }
-
-            enrichedLogs.Add(dto);
-        }
-
-        return Results.Ok(enrichedLogs);
-    }
-
-    /// <summary>
-    /// GET /api/tenants/{tenantId}/audit-logs
-    /// Retrieves audit logs for a specific tenant.
-    /// Tenant admins can only view their own tenant's logs.
-    /// Superadmins can view any tenant's logs.
-    /// </summary>
-    private static async Task<IResult> GetTenantAuditLogs(
-        string tenantId,
-        IAuditService auditService,
-        ApplicationDbContext db,
-        UserManager<ApplicationUser> userManager,
-        HttpContext context,
-        string? userId = null,
-        string? action = null,
-        string? entityType = null,
-        DateTime? since = null,
-        DateTime? until = null,
-        int limit = 100)
-    {
-        // Verify user has access to this tenant (unless Superadmin)
-        if (!context.User.IsInRole(AuthorizationConstants.Roles.SuperAdmin))
-        {
-            var currentTenantId = context.User.FindFirst(AuthorizationConstants.ClaimTypes.TenantId)?.Value;
-            if (currentTenantId != tenantId)
-            {
-                return Results.Forbid();
-            }
-        }
-
-        // Query audit logs for this tenant only
-        var logs = await auditService.GetLogsAsync(new AuditQuery
-        {
-            TenantId = tenantId,
-            UserId = userId,
-            Action = action,
-            EntityType = entityType,
-            Since = since,
-            Until = until,
-            Limit = limit
-        });
-
-        // Enrich with username
-        var enrichedLogs = new List<AuditLogDto>();
-
-        foreach (var log in logs)
-        {
-            var dto = new AuditLogDto
-            {
-                Timestamp = log.Timestamp,
-                UserId = log.UserId,
-                TenantId = log.TenantId,
-                Action = log.Action,
-                EntityType = log.EntityType,
-                EntityId = log.EntityId,
-                OldValue = log.OldValue,
-                NewValue = log.NewValue,
-                IpAddress = log.IpAddress,
-                UserAgent = log.UserAgent
-            };
-
-            // Resolve username (may be null if user deleted)
-            if (log.UserId != null)
-            {
-                var user = await userManager.FindByIdAsync(log.UserId);
-                dto.Username = user?.UserName;
-            }
-
-            // Tenant name not needed (already known from URL parameter)
-            dto.TenantName = tenantId;
 
             enrichedLogs.Add(dto);
         }

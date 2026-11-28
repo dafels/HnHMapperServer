@@ -875,6 +875,16 @@ app.MapGet("/Account/Login", () => Results.Unauthorized()).DisableAntiforgery();
 // Map Aspire default endpoints (health checks)
 app.MapDefaultEndpoints();
 
+// A route mapped twice for one method answers every request with a 500 (AmbiguousMatchException); ASP.NET Core does
+// not refuse it at start-up, so say so here.
+foreach (var duplicate in HnHMapperServer.Api.Diagnostics.DuplicateRouteDetector.Find(
+             ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)))
+{
+    app.Logger.LogError(
+        "Route {Method} {Route} is registered {Count} times ({Endpoints}); every request to it will fail with 500",
+        duplicate.Method, duplicate.Route, duplicate.Endpoints.Count, string.Join(" | ", duplicate.Endpoints));
+}
+
 app.Logger.LogInformation("HnH Mapper API started. Use Aspire dashboard to view endpoints.");
 
 try

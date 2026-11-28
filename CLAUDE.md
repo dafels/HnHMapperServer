@@ -838,8 +838,12 @@ change either blocker. Rules for future code are in Key Implementation Details �
   `OrderBy` as before, so a JIT container on Linux behaves identically; the image has the icon set the local
   baseline lacked). Native binary 79 MB, image 353 MB (mostly the Web's icon set), start-up < 1 s; after the same
   request workload the native API held 173 MB working set vs 439 MB for the JIT build.
-- **Not fixed (pre-existing, also on the JIT build):** `GET /api/tenants/{t}/audit-logs` is registered twice
-  (`AuditEndpoints` and `TenantAdminEndpoints`) and answers 500 (AmbiguousMatchException).
+- **Duplicate route fixed (pre-existing, also on the JIT build):** `GET /api/tenants/{t}/audit-logs` was mapped in
+  both `AuditEndpoints` and `TenantAdminEndpoints`, so every request answered 500 (AmbiguousMatchException) and
+  Admin → Audit Logs never loaded. The `TenantAdminEndpoints` handler stays (500-row default, what the tab expects);
+  its per-request line is Debug now. **ASP.NET Core does not reject a duplicate route at start-up**, so
+  `Api/Diagnostics/DuplicateRouteDetector` runs after mapping and logs one Error per (method, route shape) registered
+  twice — it found only this one.
 - **Ops:** nothing changes in compose or env (same port 8080, same `GridStorage=/data`, same appsettings). Native AOT
   build needs ~2–4 GB RAM in the build stage. The local SDK 10.0.401 bundles ILCompiler 10.0.12, which carries
   advisory GHSA-p3jp-9v83-76w9; the Docker SDK image brings the patched one — update local SDKs.

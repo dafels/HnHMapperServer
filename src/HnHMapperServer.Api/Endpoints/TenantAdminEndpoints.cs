@@ -710,7 +710,7 @@ public static class TenantAdminEndpoints
             enrichedLogs.Add(dto);
         }
 
-        logger.LogInformation("Loaded {Count} audit logs for tenant {TenantId}", enrichedLogs.Count, tenantId);
+        logger.LogDebug("Loaded {Count} audit logs for tenant {TenantId}", enrichedLogs.Count, tenantId);
         return Results.Ok(enrichedLogs);
     }
 

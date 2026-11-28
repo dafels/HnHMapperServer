@@ -18,12 +18,17 @@ Set-Location (Join-Path $PSScriptRoot '..')
 
 dotnet tool restore | Out-Null
 
+$startup = 'src/HnHMapperServer.DesignTime'
+
+# dotnet ef reads each project's metadata before it builds anything, which needs obj/project.assets.json: on a fresh
+# checkout nothing has been restored yet. Restoring the design-time project restores every project it references.
+dotnet restore $startup
+if ($LASTEXITCODE -ne 0) { throw 'ef-aot-generate: restore failed' }
+
 foreach ($p in 'Infrastructure', 'Services', 'Api') {
     $dir = "src/HnHMapperServer.$p/AotGenerated"
     if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
 }
-
-$startup = 'src/HnHMapperServer.DesignTime'
 
 Write-Host 'ef-aot-generate: compiled model'
 dotnet ef dbcontext optimize --project src/HnHMapperServer.Infrastructure --startup-project $startup `
