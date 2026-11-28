@@ -1,8 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Copied from dotnet/efcore v10.0.11 (src/EFCore.Design/Query/Internal/QueryLocator.cs) with the design-time precompiler
+// Copied from dotnet/efcore v11.0.0 (src/EFCore.Design/Query/Internal/QueryLocator.cs) with the design-time precompiler
 // fixes from dotnet/efcore#39149, #39298, #39331, #39314, #39297 and #37323 applied (merged to main for EF 12,
-// not backported to 10.x). Design-time only: see ../README.md.
+// not in EF 11.0.0). Design-time only: see ../README.md.
 
 using System.Collections;
 using Microsoft.CodeAnalysis;
@@ -244,9 +244,9 @@ public class QueryLocator : CSharpSyntaxWalker
         // Work backwards through the LINQ operator chain until we reach something that isn't a method invocation
         ExpressionSyntax operatorSyntax = query;
         while (operatorSyntax is InvocationExpressionSyntax
-               {
-                   Expression: MemberAccessExpressionSyntax { Expression: var innerExpression }
-               })
+            {
+                Expression: MemberAccessExpressionSyntax { Expression: var innerExpression }
+            })
         {
             if (innerExpression is QueryExpressionSyntax or ParenthesizedExpressionSyntax { Expression: QueryExpressionSyntax })
             {

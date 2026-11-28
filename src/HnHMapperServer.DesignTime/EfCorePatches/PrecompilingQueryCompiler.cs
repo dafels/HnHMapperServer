@@ -1,6 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// QueryCompiler.PrecompileQuery from dotnet/efcore v10.0.11 (src/EFCore/Query/Internal/QueryCompiler.cs), switched to
+// QueryCompiler.PrecompileQuery from dotnet/efcore v11.0.0 (src/EFCore/Query/Internal/QueryCompiler.cs), switched to
 // the patched ExpressionTreeFuncletizer in this folder. PrecompileQuery only runs while the EF tools precompile
 // queries, so replacing it on the design-time context changes nothing at run time. See ../README.md.
 

@@ -9,7 +9,7 @@
 # Build stage: generate EF code, publish the native executable
 # ============================================================================
 # The -aot SDK image adds the native toolchain Native AOT links with (clang, lld, zlib).
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble-aot AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute-aot AS build
 
 # Build arguments for version information (passed from docker build --build-arg)
 ARG BUILD_VERSION="dev"
@@ -51,7 +51,7 @@ RUN dotnet publish src/HnHMapperServer.Api -c Release -r linux-x64 \
 # ============================================================================
 # Runtime stage: OS libraries only (ICU, tzdata, OpenSSL); no .NET runtime
 # ============================================================================
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute
 
 # Build arguments need to be re-declared in runtime stage to be accessible
 ARG BUILD_VERSION="dev"

@@ -1,16 +1,18 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Copied from dotnet/efcore v10.0.11 (src/EFCore.Design/Query/Internal/PrecompiledQueryCodeGenerator.cs) with the design-time precompiler
+// Copied from dotnet/efcore v11.0.0 (src/EFCore.Design/Query/Internal/PrecompiledQueryCodeGenerator.cs) with the design-time precompiler
 // fixes from dotnet/efcore#39149, #39298, #39331, #39314, #39297 and #37323 applied (merged to main for EF 12,
-// not backported to 10.x). Design-time only: see ../README.md.
+// not in EF 11.0.0). Design-time only: see ../README.md.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Editing;
 using Microsoft.EntityFrameworkCore.Design.Internal;
+using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Scaffolding.Internal;
 
 namespace HnHMapperServer.DesignTime.EfCorePatches;
@@ -33,6 +35,10 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
     private ExpressionTreeFuncletizer _funcletizer = null!;
     private RuntimeModelLinqToCSharpSyntaxTranslator _linqToCSharpTranslator = null!;
     private LiftableConstantProcessor _liftableConstantProcessor = null!;
+    private RuntimeConstantProcessor _runtimeConstantProcessor = null!;
+
+    private readonly Dictionary<string, RuntimeConstantExpression> _runtimeConstants = [];
+    private readonly BidirectionalDictionary<object, string> _constantReplacements = [];
 
     private Symbols _symbols;
 
@@ -88,6 +94,9 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
         _linqToCSharpTranslator = new RuntimeModelLinqToCSharpSyntaxTranslator(_g);
         _memberAccessReplacements = memberAccessReplacements;
         _liftableConstantProcessor = new LiftableConstantProcessor(null!);
+        _constantReplacements.Clear();
+        _runtimeConstants.Clear();
+        _runtimeConstantProcessor = new RuntimeConstantProcessor();
         _queryCompiler = dbContext.GetService<IQueryCompiler>();
         _unsafeAccessors.Clear();
         _entityNamespaces.Clear();
@@ -267,6 +276,16 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
             _code.AppendLine("#endregion Unsafe accessors");
         }
 
+        foreach (var (fieldName, constant) in _runtimeConstants.OrderBy(x => x.Key))
+        {
+            var typeSymbol = GetTypeSymbol(semanticModel.Compilation, constant.Type);
+
+            var syntax = _linqToCSharpTranslator.TranslateExpression(
+                constant.InitializeExpression, constantReplacements: null, _namespaces, _unsafeAccessors);
+            _code.AppendLine(
+                $"private static readonly {typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)} {fieldName} = {syntax.NormalizeWhitespace().ToFullString()};");
+        }
+
         _code
             .DecrementIndent().AppendLine("}")
             .DecrementIndent().AppendLine("}");
@@ -331,7 +350,7 @@ namespace System.Runtime.CompilerServices
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
     file sealed class InterceptsLocationAttribute : Attribute
     {
-        public InterceptsLocationAttribute(string filePath, int line, int column) { }
+        public InterceptsLocationAttribute(int version, string data) { }
     }
 }
 """
@@ -340,8 +359,8 @@ namespace System.Runtime.CompilerServices
         var name = Uniquifier.Uniquify(
             Path.GetFileNameWithoutExtension(syntaxTree.FilePath),
             generatedFileNames,
-            ".EFInterceptors" + suffix + Path.GetExtension(syntaxTree.FilePath),
-            CompiledModelScaffolder.MaxFileNameLength);
+            CompiledModelScaffolder.MaxFileNameLength,
+            ".EFInterceptors" + suffix + Path.GetExtension(syntaxTree.FilePath));
         return new ScaffoldedFile(name, _code.ToString());
     }
 
@@ -523,10 +542,11 @@ namespace System.Runtime.CompilerServices
         };
 
         // Output the interceptor method signature preceded by the [InterceptsLocation] attribute.
-        var startPosition = operatorSyntax.SyntaxTree.GetLineSpan(memberAccessSyntax.Name.Span, cancellationToken).StartLinePosition;
         var interceptorName = $"Query{queryNum}_{memberAccessSyntax.Name}{operatorNum}";
-        code.AppendLine(
-            $"""[InterceptsLocation(@"{operatorSyntax.SyntaxTree.FilePath.Replace("\"", "\"\"")}", {startPosition.Line + 1}, {startPosition.Character + 1})]""");
+        var invocationSyntax = (InvocationExpressionSyntax)operatorSyntax;
+        var interceptableLocation = semanticModel.GetInterceptableLocation(invocationSyntax, cancellationToken)
+            ?? throw new InvalidOperationException(DesignStrings.CouldNotGetInterceptableLocation(operatorSyntax));
+        code.AppendLine(interceptableLocation.GetInterceptsLocationAttributeSyntax());
         GenerateInterceptorMethodSignature();
         code.AppendLine("{").IncrementIndent();
 
@@ -763,6 +783,14 @@ namespace System.Runtime.CompilerServices
 
                         if (parameterType == typeof(CancellationToken))
                         {
+                            // Set the cancellation token on the query context
+                            if (!declaredQueryContextVariable)
+                            {
+                                code.AppendLine("var queryContext = precompiledQueryContext.QueryContext;");
+                                declaredQueryContextVariable = true;
+                            }
+
+                            code.AppendLine($"queryContext.CancellationToken = {parameterName};");
                             continue;
                         }
 
@@ -953,7 +981,22 @@ namespace System.Runtime.CompilerServices
             .AppendLine("    dbContext.GetService<RelationalShapedQueryCompilingExpressionVisitorDependencies>(),")
             .AppendLine("    dbContext.GetService<RelationalCommandBuilderDependencies>());");
 
-        HashSet<string> variableNames = ["relationalModel", "relationalTypeMappingSource", "materializerLiftableConstantContext"];
+        queryExecutor = _runtimeConstantProcessor.Process(queryExecutor);
+        foreach (var runtimeConstant in _runtimeConstantProcessor.LastProcessFoundRuntimeConstants)
+        {
+            var name = SanitizeIdentifierName(runtimeConstant.Name);
+            var baseName = name;
+            for (var j = 0; _runtimeConstants.ContainsKey(name); j++)
+            {
+                name = baseName + j;
+            }
+
+            _runtimeConstants.Add(name, runtimeConstant);
+            _constantReplacements.Add(runtimeConstant.Value, name);
+        }
+
+        HashSet<string> variableNames =
+            [.. _constantReplacements.Values, "relationalModel", "relationalTypeMappingSource", "materializerLiftableConstantContext"];
 
         var materializerLiftableConstantContext =
             Expression.Parameter(typeof(RelationalMaterializerLiftableConstantContext), "materializerLiftableConstantContext");
@@ -976,7 +1019,7 @@ namespace System.Runtime.CompilerServices
         foreach (var liftedConstant in _liftableConstantProcessor.LiftedConstants)
         {
             var variableValueSyntax = _linqToCSharpTranslator.TranslateExpression(
-                liftedConstant.Expression, constantReplacements: null, _memberAccessReplacements, namespaces, unsafeAccessors);
+                liftedConstant.Expression, _constantReplacements, _memberAccessReplacements, namespaces, unsafeAccessors);
             // code.AppendLine($"{liftedConstant.Parameter.Type.Name} {liftedConstant.Parameter.Name} = {variableValueSyntax.NormalizeWhitespace().ToFullString()};");
             code.AppendLine($"var {liftedConstant.Parameter.Name} = {variableValueSyntax.NormalizeWhitespace().ToFullString()};");
         }
@@ -984,7 +1027,7 @@ namespace System.Runtime.CompilerServices
         var queryExecutorSyntaxTree =
             (AnonymousFunctionExpressionSyntax)_linqToCSharpTranslator.TranslateExpression(
                 queryExecutorAfterLiftingExpression,
-                constantReplacements: null,
+                _constantReplacements,
                 _memberAccessReplacements,
                 namespaces,
                 unsafeAccessors);
@@ -1250,9 +1293,67 @@ namespace System.Runtime.CompilerServices
         return Expression.NewArrayInit(settersArray.Type.GetElementType()!, settersArray.Expressions.Reverse());
     }
 
+    private static ITypeSymbol GetTypeSymbol(Compilation compilation, Type type)
+    {
+        if (type.IsByRef || type.IsPointer || type.IsGenericParameter || type.IsByRefLike)
+        {
+            throw new NotSupportedException($"Unsupported type: {type}");
+        }
+
+        if (type.IsArray)
+        {
+            var elementSymbol = GetTypeSymbol(compilation, type.GetElementType()!);
+            return compilation.CreateArrayTypeSymbol(elementSymbol, type.GetArrayRank());
+        }
+
+        if (type.IsGenericType && !type.IsGenericTypeDefinition)
+        {
+            var genericDefinition = (INamedTypeSymbol)GetTypeSymbol(
+                compilation,
+                type.GetGenericTypeDefinition());
+
+            var typeArguments = type
+                .GetGenericArguments()
+                .Select(t => GetTypeSymbol(compilation, t))
+                .ToArray();
+
+            return genericDefinition.Construct(typeArguments);
+        }
+
+        return type.FullName is null || compilation.GetTypeByMetadataName(type.FullName) is not { } typeSymbol
+            ? throw new InvalidOperationException($"Couldn't find type symbol for: {type}")
+            : typeSymbol;
+    }
+
+    [return: NotNullIfNotNull(nameof(name))]
+    private static string? SanitizeIdentifierName(string? name)
+    {
+        if (name == null)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "_";
+        }
+
+        var result = new string(
+            [.. name.Select(c => SyntaxFacts.IsIdentifierPartCharacter(c) ? c : '_')]);
+
+        if (!SyntaxFacts.IsValidIdentifier(result))
+        {
+            result = "_" + result;
+        }
+
+        Debug.Assert(SyntaxFacts.IsValidIdentifier(result));
+
+        return result;
+    }
+
     /// <summary>
     ///     Contains information on a failure to precompile a specific query in the user's source code.
-    ///     Includes information about the query, its location, and the exception that occured.
+    ///     Includes information about the query, its location, and the exception that occurred.
     /// </summary>
     // EF's own record, so IPrecompiledQueryCodeGenerator is implemented with EF's signature.
 

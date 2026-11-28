@@ -8,16 +8,16 @@ never published.
 ## Why it exists
 
 Under Native AOT EF Core cannot build a model or translate LINQ at run time. `dbcontext optimize --precompile-queries
---nativeaot` generates both ahead of time, but EF Core 10.0.x's query precompiler fails on most of this codebase's
+--nativeaot` generates both ahead of time, but EF Core's stock query precompiler (10.0.x, and still 11.0.0: 166 failures in Infrastructure alone) fails on most of this codebase's
 queries (an `UnreachableException` for any query that uses a method parameter, wrong code for `ExecuteUpdate`, ...).
-The fixes are merged on EF `main` for EF 12 and were not backported to 10.x. This project carries them, **at design time
+The fixes are merged on EF `main` for EF 12; they are not in 10.x or 11.0.0. This project carries them, **at design time
 only**:
 
 - `DesignTime.cs`
   - `DesignTimeDbContextFactory` builds the `ApplicationDbContext` the EF tools use, with
     `ReplaceService<IQueryCompiler, PrecompilingQueryCompiler>()`.
   - `DesignTimeServices` (an `IDesignTimeServices`) registers the patched `PrecompiledQueryCodeGenerator`.
-- `EfCorePatches/` contains copies of EF Core v10.0.11 design-time sources (MIT, each file names its source path and the
+- `EfCorePatches/` contains copies of EF Core v11.0.0 design-time sources (MIT, each file names its source path and the
   changes):
   - `PrecompiledQueryCodeGenerator.cs`, `QueryLocator.cs`, `CSharpToLinqTranslator.cs` and
     `ExpressionTreeFuncletizer.cs`.
@@ -29,14 +29,18 @@ only**:
     - the sealed `IInjectableService` check (cf. #39326);
     - every generated file imports all entity namespaces;
     - backticks are removed from `UnsafeAccessor_` names.
-  - `SharedShims.cs` holds the internal EF helpers those files need.
+  - `SharedShims.cs` and `BidirectionalDictionary.cs` hold the internal EF helpers those files need.
+- Upgrading EF: the copies were moved from 10.0.11 to 11.0.0 with a three-way merge (base = the stock 10.0.11 file,
+  ours = the patched copy, theirs = the stock 11.0.0 file; `git merge-file`). Two conflicts, both trivial: EF 11 dropped
+  the `UseOldBehavior37465` switch where #39305 had already moved the parameter naming, and added two helpers at the end
+  of the code generator. Do the same for the next EF version, then run the script and the precompiled test run.
 
-The runtime is untouched: the generated interceptors call only EF Core 10.0.11's public and `.Internal` runtime APIs,
+The runtime is untouched: the generated interceptors call only EF Core 11.0.0's public and `.Internal` runtime APIs,
 which is what the stock tool would generate if it worked.
 
 ## When to revisit
 
-Delete the patches once an EF Core release contains the fixes above (EF 12, or a 10.x servicing release) and the stock
+Delete the patches once an EF Core release contains the fixes above (EF 12, or an 11.x servicing release) and the stock
 `dotnet ef dbcontext optimize --precompile-queries` generates this repository's queries. To check, temporarily remove
 the `ReplaceService` / `DesignTimeServices` registrations and run the script.
 

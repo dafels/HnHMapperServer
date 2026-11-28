@@ -1,6 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// The few members of EF's internal shared sources (src/Shared/Check.cs, src/Shared/SharedTypeExtensions.cs, v10.0.11)
+// The few members of EF's internal shared sources (src/Shared/Check.cs, src/Shared/SharedTypeExtensions.cs, v11.0.0)
 // that the copied files in this folder use. EF compiles those sources into each of its assemblies as internal types,
 // so the copies need their own.
 
