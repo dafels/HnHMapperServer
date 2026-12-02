@@ -42,7 +42,7 @@
     @* Modal="false": the select popovers are modal by default and would eat the first click on a neighbour *@
     <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Style="flex-wrap: wrap;">
         <MudTextField T="string" Value="@_search" ValueChanged="@OnSearchChanged" Label="Search username / Discord name"
-                      Immediate="true" DebounceInterval="400" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Clearable="true" Immediate="true" DebounceInterval="400" Variant="Variant.Outlined" Margin="Margin.Dense"
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="min-width: 260px;" />
         <MudSelect T="string" Value="@_method" ValueChanged="@OnMethodChanged" Label="Sign-in method" Dense="true"
                    Margin="Margin.Dense" Variant="Variant.Outlined" Modal="false" Clearable="true" Style="min-width: 170px;">
@@ -57,16 +57,16 @@
             <MudSelectItem T="string" Value="@("Discord")">Discord</MudSelectItem>
         </MudSelect>
         <MudCheckBox T="bool" Value="@_noTenant" ValueChanged="@OnNoTenantChanged" Label="Without a map" Dense="true" />
-        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="@(() => _table!.ReloadServerData())">Refresh</MudButton>
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="@(() => _table?.ReloadServerData())">Refresh</MudButton>
     </MudStack>
 
     <MudTable @ref="_table" T="AccountOverviewDto" ServerData="LoadServerData" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm"
               RowsPerPage="25">
         <HeaderContent>
-            <MudTh>Username</MudTh>
+            <MudTh><MudTableSortLabel T="AccountOverviewDto" SortLabel="username">Username</MudTableSortLabel></MudTh>
             <MudTh>Sign-in</MudTh>
-            <MudTh>Registered</MudTh>
-            <MudTh>Last login</MudTh>
+            <MudTh><MudTableSortLabel T="AccountOverviewDto" SortLabel="registered" InitialDirection="SortDirection.Descending">Registered</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AccountOverviewDto" SortLabel="lastlogin">Last login</MudTableSortLabel></MudTh>
             <MudTh>Maps</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -144,6 +144,11 @@
             if (!string.IsNullOrWhiteSpace(_method)) query.Add($"method={Uri.EscapeDataString(_method)}");
             if (!string.IsNullOrWhiteSpace(_source)) query.Add($"source={Uri.EscapeDataString(_source)}");
             if (_noTenant) query.Add("noTenant=true");
+            if (!string.IsNullOrEmpty(state.SortLabel) && state.SortDirection != SortDirection.None)
+            {
+                query.Add($"sortBy={Uri.EscapeDataString(state.SortLabel)}");
+                query.Add($"sortDesc={(state.SortDirection == SortDirection.Descending ? "true" : "false")}");
+            }
 
             var client = HttpClientFactory.CreateClient("API");
             var page = await client.GetFromJsonAsync<AccountOverviewPageDto>($"/api/superadmin/accounts?{string.Join('&', query)}", token);
@@ -165,20 +170,29 @@
         }
     }
 
-    private Task OnSearchChanged(string value) { _search = value; return Reload(); }
-    private Task OnMethodChanged(string? value) { _method = value; return Reload(); }
-    private Task OnSourceChanged(string? value) { _source = value; return Reload(); }
-    private Task OnNoTenantChanged(bool value) { _noTenant = value; return Reload(); }
+    private Task OnSearchChanged(string value) { _search = value ?? string.Empty; return ReloadFromFirstPage(); }
+    private Task OnMethodChanged(string? value) { _method = value; return ReloadFromFirstPage(); }
+    private Task OnSourceChanged(string? value) { _source = value; return ReloadFromFirstPage(); }
+    private Task OnNoTenantChanged(bool value) { _noTenant = value; return ReloadFromFirstPage(); }
 
     private Task ApplyQuickFilter(string? method = null, string? source = null, bool noTenant = false)
     {
         _method = method;
         _source = source;
         _noTenant = noTenant;
-        return Reload();
+        return ReloadFromFirstPage();
     }
 
-    private Task Reload() => _table?.ReloadServerData() ?? Task.CompletedTask;
+    private Task ReloadFromFirstPage()
+    {
+        if (_table == null) return Task.CompletedTask;
+        if (_table.CurrentPage != 0)
+        {
+            _table.NavigateTo(0);
+            return Task.CompletedTask;
+        }
+        return _table.ReloadServerData();
+    }
 
     private static string MethodIcon(string method) => method switch
     {

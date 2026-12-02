@@ -66,9 +66,9 @@
 
                 <MudTable T="MapIntegrityIssueDto" Items="@_report.ContestedMaps" Hover="true" Dense="true">
                     <HeaderContent>
-                        <MudTh>Tenant</MudTh>
-                        <MudTh>Map</MudTh>
-                        <MudTh>Contested cells</MudTh>
+                        <MudTh><MudTableSortLabel T="MapIntegrityIssueDto" SortBy="@(x => x.TenantName)">Tenant</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MapIntegrityIssueDto" SortBy="@(x => x.MapName)">Map</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MapIntegrityIssueDto" SortBy="@(x => x.ContestedCellCount)" InitialDirection="SortDirection.Descending">Contested cells</MudTableSortLabel></MudTh>
                         <MudTh>Region</MudTh>
                         <MudTh>Actions</MudTh>
                     </HeaderContent>
@@ -154,12 +154,12 @@
 
                 <MudTable T="TenantOrphanStorageDto" Items="@_report.OrphanStorage" Hover="true" Dense="true">
                     <HeaderContent>
-                        <MudTh>Tenant</MudTh>
-                        <MudTh>Dead maps</MudTh>
-                        <MudTh>Orphaned rows</MudTh>
-                        <MudTh>Dead directories</MudTh>
-                        <MudTh>Unreferenced pool PNGs</MudTh>
-                        <MudTh>Reclaimable</MudTh>
+                        <MudTh><MudTableSortLabel T="TenantOrphanStorageDto" SortBy="@(x => x.TenantName)">Tenant</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="TenantOrphanStorageDto" SortBy="@(x => x.DeadMapIds.Count)">Dead maps</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="TenantOrphanStorageDto" SortBy="@(x => x.OrphanedTileRows)">Orphaned rows</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="TenantOrphanStorageDto" SortBy="@(x => x.DeadMapDirectoryBytes)">Dead directories</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="TenantOrphanStorageDto" SortBy="@(x => x.UnreferencedGridFileBytes)">Unreferenced pool PNGs</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="TenantOrphanStorageDto" SortBy="@(x => x.ReclaimableMB)" InitialDirection="SortDirection.Descending">Reclaimable</MudTableSortLabel></MudTh>
                         <MudTh>Actions</MudTh>
                     </HeaderContent>
                     <RowTemplate>
@@ -221,13 +221,13 @@
 
                 <MudTable T="WebpPyramidDriftDto" Items="@_report.WebpDrift" Hover="true" Dense="true">
                     <HeaderContent>
-                        <MudTh>Tenant</MudTh>
-                        <MudTh>Map</MudTh>
-                        <MudTh>Ghost files</MudTh>
-                        <MudTh>Stale files</MudTh>
-                        <MudTh>Empty files</MudTh>
-                        <MudTh>Missing z0 cells</MudTh>
-                        <MudTh>Checked</MudTh>
+                        <MudTh><MudTableSortLabel T="WebpPyramidDriftDto" SortBy="@(x => x.TenantName)">Tenant</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="WebpPyramidDriftDto" SortBy="@(x => x.MapName)">Map</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="WebpPyramidDriftDto" SortBy="@(x => x.GhostFiles)" InitialDirection="SortDirection.Descending">Ghost files</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="WebpPyramidDriftDto" SortBy="@(x => x.StaleFiles)">Stale files</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="WebpPyramidDriftDto" SortBy="@(x => x.CorruptFiles)">Empty files</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="WebpPyramidDriftDto" SortBy="@(x => x.MissingZoom0Cells)">Missing z0 cells</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="WebpPyramidDriftDto" SortBy="@(x => x.FilesChecked)">Checked</MudTableSortLabel></MudTh>
                         <MudTh>Actions</MudTh>
                     </HeaderContent>
                     <RowTemplate>
@@ -315,13 +315,13 @@
 
                 <MudTable T="MissingTileSourcesDto" Items="@_report.MissingTileSources" Hover="true" Dense="true">
                     <HeaderContent>
-                        <MudTh>Tenant</MudTh>
-                        <MudTh>Map</MudTh>
-                        <MudTh>Missing rows</MudTh>
-                        <MudTh>Dark cells</MudTh>
-                        <MudTh>Partly dark</MudTh>
-                        <MudTh>Recoverable</MudTh>
-                        <MudTh>Ambiguous</MudTh>
+                        <MudTh><MudTableSortLabel T="MissingTileSourcesDto" SortBy="@(x => x.TenantName)">Tenant</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MissingTileSourcesDto" SortBy="@(x => x.MapName)">Map</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MissingTileSourcesDto" SortBy="@(x => x.MissingRows)" InitialDirection="SortDirection.Descending">Missing rows</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MissingTileSourcesDto" SortBy="@(x => x.DarkCells)">Dark cells</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MissingTileSourcesDto" SortBy="@(x => x.PartlyDarkCells)">Partly dark</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MissingTileSourcesDto" SortBy="@(x => x.RecoverableFromPool)">Recoverable</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MissingTileSourcesDto" SortBy="@(x => x.AmbiguousCells)">Ambiguous</MudTableSortLabel></MudTh>
                         <MudTh>Where the files were</MudTh>
                     </HeaderContent>
                     <RowTemplate>
@@ -415,17 +415,20 @@
                     means the API has not restarted on this database since the fix was deployed.
                 </MudAlert>
 
-                <MudTable T="PlaceholderGridRowDto" Items="@_report.PlaceholderRows" Hover="true" Dense="true">
+                <MudTable T="PlaceholderGridRowDto" Items="@_report.PlaceholderRows" Hover="true" Dense="true" RowsPerPage="25">
                     <HeaderContent>
-                        <MudTh>Tenant</MudTh>
-                        <MudTh>Map</MudTh>
-                        <MudTh>Cell</MudTh>
+                        <MudTh><MudTableSortLabel T="PlaceholderGridRowDto" SortBy="@(x => x.TenantName)">Tenant</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="PlaceholderGridRowDto" SortBy="@(x => x.MapId)">Map</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="PlaceholderGridRowDto" SortBy="@(x => x.X)">Cell</MudTableSortLabel></MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="Tenant">@context.TenantName</MudTd>
                         <MudTd DataLabel="Map">map @context.MapId</MudTd>
                         <MudTd DataLabel="Cell"><code>(@context.X, @context.Y)</code></MudTd>
                     </RowTemplate>
+                    <PagerContent>
+                        <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                    </PagerContent>
                 </MudTable>
             }
         }

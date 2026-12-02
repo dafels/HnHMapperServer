@@ -225,9 +225,133 @@
     min-width: 200px;
 }
 
-/* Sidebar customization - needs !important to override MudBlazor defaults */
+.context-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1999;
+    background: transparent;
+}
+
+/* Left-side map overlay toggle rail - compact, scrollable on short viewports */
+.map-overlay-toolbar {
+    position: fixed;
+    top: 150px;
+    left: 12px;
+    z-index: 1400;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px;
+    max-height: calc(100vh - 192px);
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.map-overlay-toolbar::-webkit-scrollbar {
+    display: none;
+}
+
+.overlay-toggle-btn {
+    min-width: 38px !important;
+    width: 38px !important;
+    min-height: 38px !important;
+    height: 38px !important;
+    padding: 6px !important;
+    border-radius: 50% !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+}
+
+.overlay-toggle-btn:not(.active) {
+    background-color: rgba(255, 255, 255, 0.78) !important;
+    border: 1.5px solid rgba(44, 62, 80, 0.25) !important;
+    color: rgba(44, 62, 80, 0.55) !important;
+}
+
+.overlay-toggle-btn:not(.active) .overlay-toggle-img {
+    opacity: 0.45;
+    filter: grayscale(40%);
+}
+
+.overlay-toggle-btn.active {
+    border-width: 2px !important;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 3px 12px rgba(0, 0, 0, 0.4) !important;
+}
+
+.overlay-toggle-btn .overlay-toggle-img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    transition: opacity 0.15s ease, filter 0.15s ease;
+}
+
+/* Road drawing mode floating HUD banner */
+.road-drawing-banner {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1450;
+    max-width: calc(100vw - 32px);
+}
+
+.road-drawing-banner .mud-paper {
+    background-color: rgba(255, 255, 255, 0.94) !important;
+    border: 1.5px solid rgba(237, 108, 2, 0.5) !important;
+    border-radius: 10px !important;
+}
+
+/* Sidebar customization - needs !important to override MudBlazor defaults.
+   Lives globally here (not in MapSidebar.razor.css ::deep) because MudDrawer is the root
+   element of MapSidebar.razor, so Blazor CSS isolation [b-xxxx] descendant selectors never match it. */
 .mud-drawer {
     z-index: 1000 !important;
+}
+
+.map-sidebar.mud-drawer {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    max-height: 100% !important;
+}
+
+.map-sidebar .mud-drawer-content {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+
+.map-sidebar .drawer-header {
+    padding: 8px 10px !important;
+    flex-shrink: 0 !important;
+    border-bottom: 1px solid rgba(44, 62, 80, 0.12);
+    background: transparent;
+}
+
+.map-sidebar .drawer-header .mode-button {
+    min-height: 46px !important;
+    padding: 4px 6px !important;
+    text-transform: none !important;
+    border-radius: 8px !important;
+}
+
+.map-sidebar .drawer-header .mode-button.mud-button-filled {
+    background-color: rgba(30, 136, 229, 0.18) !important;
+    border: 1.5px solid #1e88e5 !important;
+    color: #0d47a1 !important;
+}
+
+.map-sidebar .mud-selected-item {
+    background-color: rgba(46, 125, 50, 0.14) !important;
+    border-left: 3px solid #2e7d32 !important;
+}
+
+@media (max-width: 600px) {
+    .map-sidebar.mud-drawer {
+        width: 100vw !important;
+        max-width: 100vw !important;
+    }
 }
 
 /* Ensure map is behind sidebar */

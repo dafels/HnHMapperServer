@@ -7,27 +7,23 @@
 @inject IDialogService DialogService
 @implements IAsyncDisposable
 
-<!-- Thingwall Toggle Button (top-left, below Leaflet zoom controls) -->
-<div style="position: fixed; top: 120px; left: 16px; z-index: 1400;">
-    <MudTooltip Text="Toggle Thingwalls" Placement="Placement.Right">
+<!-- Public Map Left Rail Controls (below Leaflet zoom controls) -->
+<div class="map-overlay-toolbar">
+    <MudTooltip Text="@(showThingwalls ? "Thingwalls: ON" : "Thingwalls: OFF")" Placement="Placement.Right">
         <MudButton OnClick="@ToggleThingwalls"
                    Variant="Variant.Filled"
                    Color="@(showThingwalls ? Color.Info : Color.Default)"
-                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-            <img src="/gfx/terobjs/mm/thingwall.png" alt="Thingwall"
-                 style="width: 24px; height: 24px; @(showThingwalls ? "" : "opacity: 0.5;")" />
+                   Class="@($"overlay-toggle-btn {(showThingwalls ? "active" : "")}")">
+            <img src="/gfx/terobjs/mm/thingwall.png" alt="Thingwall" class="overlay-toggle-img" />
         </MudButton>
     </MudTooltip>
-</div>
 
-<!-- Contribute Button -->
-<div style="position: fixed; top: 170px; left: 16px; z-index: 1400;">
     <MudTooltip Text="Contribute .hmap file" Placement="Placement.Right">
         <MudButton OnClick="@ShowContributeDialog"
                    Variant="Variant.Filled"
                    Color="Color.Success"
-                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-            <MudIcon Icon="@Icons.Material.Filled.CloudUpload" />
+                   Class="overlay-toggle-btn active">
+            <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Small" />
         </MudButton>
     </MudTooltip>
 </div>

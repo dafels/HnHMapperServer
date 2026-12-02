@@ -9,7 +9,7 @@
 // because preventDefault does not stop propagation.
 (function () {
     function dropTarget(e) {
-        return e.target && e.target.closest ? e.target.closest('.panel-card.own') : null;
+        return e.target && e.target.closest ? e.target.closest('.panel-table-block.own, .panel-card.own') : null;
     }
 
     document.addEventListener('dragstart', function (e) {

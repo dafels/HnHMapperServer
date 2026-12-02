@@ -1,6 +1,6 @@
 @using HnHMapperServer.Web.Models
 
-<MudPaper Class="pa-4 mb-4 glass-morphism" Elevation="0">
+<MudPaper Class="pa-4 mb-4" Elevation="0" Style="background: rgba(255, 255, 255, 0.52); border: 1px solid rgba(44, 62, 80, 0.08); border-radius: 10px;">
     <div class="d-flex justify-space-between align-center mb-2">
         <MudText Typo="Typo.subtitle2">Storage Usage</MudText>
         <MudText Typo="Typo.caption" Color="@GetUsageColor()">
@@ -16,7 +16,7 @@
 
     @if (ShowWarning)
     {
-        <MudAlert Severity="@GetAlertSeverity()" Dense="true" Class="mt-2 glass-morphism">
+        <MudAlert Severity="@GetAlertSeverity()" Dense="true" Class="mt-2">
             @GetWarningMessage()
         </MudAlert>
     }

@@ -1,5 +1,6 @@
 @page "/cookbook"
 @rendermode InteractiveServer
+@implements IDisposable
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System.Text.RegularExpressions
 @using HnHMapperServer.Core.Cookbook
@@ -42,14 +43,16 @@
         </MudStack>
 
         <div class="cookbook-toolbar glass-morphism">
-            <MudGrid Spacing="2" Class="align-center">
+            <MudGrid Spacing="2" Class="align-start">
                 <MudItem xs="12" md="8">
                     <MudTextField T="string"
                                   @bind-Value="Search"
                                   Immediate="true"
                                   DebounceInterval="200"
                                   Clearable="true"
-                                  Placeholder="Search by food or ingredient — pork, mushroom finds rows with both..."
+                                  Label="Search foods &amp; ingredients"
+                                  Placeholder="e.g. roast, pork, mushroom..."
+                                  HelperText="Comma-separated terms match rows containing all of them"
                                   Adornment="Adornment.Start"
                                   AdornmentIcon="@Icons.Material.Filled.Search"
                                   Variant="Variant.Outlined"
@@ -88,8 +91,10 @@
                 @foreach (var stat in StatOrderList)
                 {
                     var count = StatCount(stat);
+                    var statSelected = _selectedStats.Contains(stat);
                     <button type="button"
-                            class="stat-chip @(_selectedStats.Contains(stat) ? "selected" : "") @(count == 0 ? "empty" : "")"
+                            class="stat-chip @(statSelected ? "selected" : "") @(count == 0 ? "empty" : "")"
+                            disabled="@(count == 0 && !statSelected)"
                             style="--chip-color: @StatColor(stat);"
                             title="@(StatFullNames[stat]): @count @CountNoun"
                             @onclick="() => ToggleStat(stat)">
@@ -99,10 +104,12 @@
                     // exist only on recipes, so a live count keeps that chip reachable.
                     var tierToken = stat + "2";
                     var tierCount = StatCount(tierToken);
+                    var tierSelected = _selectedStats.Contains(tierToken);
                     @if (_tier2Stats.Contains(stat) || tierCount > 0)
                     {
                         <button type="button"
-                                class="stat-chip tier2 @(_selectedStats.Contains(tierToken) ? "selected" : "") @(tierCount == 0 ? "empty" : "")"
+                                class="stat-chip tier2 @(tierSelected ? "selected" : "") @(tierCount == 0 ? "empty" : "")"
+                                disabled="@(tierCount == 0 && !tierSelected)"
                                 style="--chip-color: @StatColor(stat, 2);"
                                 title="@(StatFullNames[stat]) +2 (a +2 FEP raises the stat by two when it wins the roll): @tierCount @CountNoun"
                                 @onclick="() => ToggleStat(tierToken)">
@@ -125,8 +132,10 @@
                     @foreach (var satiation in _allSatiations)
                     {
                         var count = SatiationCount(satiation);
+                        var satSelected = _selectedSatiations.Contains(satiation);
                         <button type="button"
-                                class="stat-chip satiation @(_selectedSatiations.Contains(satiation) ? "selected" : "") @(count == 0 ? "empty" : "")"
+                                class="stat-chip satiation @(satSelected ? "selected" : "") @(count == 0 ? "empty" : "")"
+                                disabled="@(count == 0 && !satSelected)"
                                 title="@satiation satiation: @count @CountNoun"
                                 @onclick="() => ToggleSatiation(satiation)">
                             @satiation<span class="stat-chip-count">@count</span>
@@ -141,16 +150,22 @@
                     @foreach (var prep in _allPreps)
                     {
                         var count = PrepCount(prep);
+                        var prepSelected = _selectedPreps.Contains(prep);
                         <button type="button"
-                                class="stat-chip prep @(_selectedPreps.Contains(prep) ? "selected" : "") @(count == 0 ? "empty" : "")"
+                                class="stat-chip prep @(prepSelected ? "selected" : "") @(count == 0 ? "empty" : "")"
+                                disabled="@(count == 0 && !prepSelected)"
                                 title="@prep @CountNoun: @count"
                                 @onclick="() => TogglePrep(prep)">
                             @prep<span class="stat-chip-count">@count</span>
                         </button>
                     }
-                    @{ var plainCount = PrepCount(PlainPrepKey); }
+                    @{
+                        var plainCount = PrepCount(PlainPrepKey);
+                        var plainSelected = _selectedPreps.Contains(PlainPrepKey);
+                    }
                     <button type="button"
-                            class="stat-chip prep plain @(_selectedPreps.Contains(PlainPrepKey) ? "selected" : "") @(plainCount == 0 ? "empty" : "")"
+                            class="stat-chip prep plain @(plainSelected ? "selected" : "") @(plainCount == 0 ? "empty" : "")"
+                            disabled="@(plainCount == 0 && !plainSelected)"
                             title="@(FlatActive ? "Recipes of foods" : "Foods") without a preparation prefix: @plainCount"
                             @onclick="() => TogglePrep(PlainPrepKey)">
                         @PlainPrepKey<span class="stat-chip-count">@plainCount</span>
@@ -244,6 +259,7 @@
                             fixed parts like leeks or trout don't show at all).
                         </div>
                         <div class="wall-groups">
+                            @{ var wallMatchCount = 0; }
                             @foreach (var (letter, entries) in IngredientWallGroups)
                             {
                                 var visible = entries.Where(e => WallNameVisible(e.Name)).ToList();
@@ -251,6 +267,7 @@
                                 {
                                     continue;
                                 }
+                                wallMatchCount += visible.Count;
                                 <div class="wall-group">
                                     <span class="wall-letter">@letter</span>
                                     @foreach (var entry in visible)
@@ -268,6 +285,10 @@
                                         </button>
                                     }
                                 </div>
+                            }
+                            @if (wallMatchCount == 0)
+                            {
+                                <div class="detail-muted pa-2">No ingredients match "@_ingredientWallFilter.Trim()".</div>
                             }
                         </div>
                     </div>
@@ -300,42 +321,53 @@
                               Variant="Variant.Outlined"
                               Margin="Margin.Dense"
                               Class="filter-input" />
+                <button type="button"
+                        class="stat-chip builder-toggle @(_showFilterBuilder ? "selected" : "")"
+                        style="--chip-color: #dfe3e6;"
+                        title="Show or hide quick threshold builder buttons"
+                        @onclick="() => _showFilterBuilder = !_showFilterBuilder">
+                    @(_showFilterBuilder ? "Hide builder" : "Filter builder")
+                </button>
             </div>
-            <div class="stat-chips">
-                <span class="chips-label"></span>
-                @foreach (var stat in StatOrderList)
-                {
-                    <button type="button"
-                            class="stat-chip"
-                            style="--chip-color: @StatColor(stat);"
-                            title="@StatFullNames[stat] — adds @(stat.ToLowerInvariant())>= to the filter"
-                            @onclick="() => AppendKeyToFilterAsync(stat.ToLowerInvariant())">
-                        @stat
-                    </button>
-                }
-                <span class="helper-gap"></span>
-                @foreach (var (key, label, tooltip) in FilterKeyHelpers)
-                {
-                    <button type="button"
-                            class="stat-chip"
-                            style="--chip-color: #dfe3e6;"
-                            title="@tooltip — adds @(key)>= to the filter"
-                            @onclick="() => AppendKeyToFilterAsync(key)">
-                        @label
-                    </button>
-                }
-                <span class="helper-gap"></span>
-                @foreach (var pct in QuarterPresets)
-                {
-                    <button type="button"
-                            class="stat-chip @(QuarterUsable ? "" : "empty")"
-                            style="--chip-color: #dfe3e6;"
-                            title="@QuarterTitle(pct)"
-                            @onclick="() => ApplyQuarterAsync(pct)">
-                        ≥@(pct)%
-                    </button>
-                }
-            </div>
+            @if (_showFilterBuilder)
+            {
+                <div class="stat-chips">
+                    <span class="chips-label"></span>
+                    @foreach (var stat in StatOrderList)
+                    {
+                        <button type="button"
+                                class="stat-chip"
+                                style="--chip-color: @StatColor(stat);"
+                                title="@StatFullNames[stat] — adds @(stat.ToLowerInvariant())>= to the filter"
+                                @onclick="() => AppendKeyToFilterAsync(stat.ToLowerInvariant())">
+                            @stat
+                        </button>
+                    }
+                    <span class="helper-gap"></span>
+                    @foreach (var (key, label, tooltip) in FilterKeyHelpers)
+                    {
+                        <button type="button"
+                                class="stat-chip"
+                                style="--chip-color: #dfe3e6;"
+                                title="@tooltip — adds @(key)>= to the filter"
+                                @onclick="() => AppendKeyToFilterAsync(key)">
+                            @label
+                        </button>
+                    }
+                    <span class="helper-gap"></span>
+                    @foreach (var pct in QuarterPresets)
+                    {
+                        <button type="button"
+                                class="stat-chip @(QuarterUsable ? "" : "empty")"
+                                disabled="@(!QuarterUsable)"
+                                style="--chip-color: #dfe3e6;"
+                                title="@QuarterTitle(pct)"
+                                @onclick="() => ApplyQuarterAsync(pct)">
+                            ≥@(pct)%
+                        </button>
+                    }
+                </div>
+            }
             @if (ActiveFilterChipCount > 0)
             {
                 <div class="active-filters">
@@ -471,10 +503,11 @@
                     var hiddenCount = panelRows.Count - shown.Count;
                     var expanded = PanelTableExpanded(panel.Id);
                     <div @key="@($"pt-{panel.Id}")"
-                         class="panel-table-block @(panel.IsOwn ? "own" : "shared-other") @(_dragActive && panel.IsOwn ? "droppable" : "") @(_dragOverPanelId == panel.Id ? "drag-over" : "") @(_activePanelId == panel.Id ? "active" : "")"
+                         class="panel-table-block @(panel.IsOwn ? "own" : "shared-other") @(panel.IsShared ? "is-shared" : "") @(_dragActive && panel.IsOwn ? "droppable" : "") @(_dragOverPanelId == panel.Id ? "drag-over" : "") @(_activePanelId == panel.Id ? "active" : "")"
                          style="--panel-accent: hsl(@PanelHueAt(panelIndex), 62%, 55%);"
                          @ondragover:preventDefault
                          @ondragenter="() => OnPanelDragEnter(panel)"
+                         @ondragleave="() => OnPanelDragLeave(panel)"
                          @ondrop="() => HandleDropOnPanelAsync(panel)">
                         <div class="panel-table-header">
                             <button type="button" class="panel-table-toggle"
@@ -487,7 +520,7 @@
                                 <MudIcon Icon="@Icons.Material.Filled.Star" Size="Size.Small" Style="color: var(--ck-gold-icon);" />
                             }
                             <button type="button" class="panel-name-btn"
-                                    title="Show only this panel's foods in the table above"
+                                    title="Show only this panel's foods in the table below"
                                     @onclick="() => TogglePanelFilter(panel)">@PanelTitle(panel)</button>
                             <span class="panel-table-count">@PanelTableSummary(panelRows.Count, shown.Count, hiddenCount)</span>
                             @if (panel.IsShared && panel.IsOwn)
@@ -549,20 +582,22 @@
                                                     @ondragover:preventDefault
                                                     @ondrop="() => HandleDropOnChipAsync(panel, row.Item)"
                                                     @ondrop:stopPropagation="true">
-                                                    <td class="panel-table-food">
-                                                        @if (row.Food != null)
-                                                        {
-                                                            <img class="food-icon" src="@IconSrc(row.Food.Food)" onerror="@IconOnError(row.Food.Food)" loading="lazy" alt="" />
-                                                        }
-                                                        <span class="food-name">@row.Item.FoodName</span>
-                                                        @if (row.Item.IngredientSignature.Length > 0)
-                                                        {
-                                                            <span class="item-sub">@ShortVariantLabel(row.Item)</span>
-                                                        }
-                                                        @if (!row.Item.Resolved)
-                                                        {
-                                                            <span class="item-sub">not in the catalog right now</span>
-                                                        }
+                                                    <td>
+                                                        <div class="panel-table-food">
+                                                            @if (row.Food != null)
+                                                            {
+                                                                <img class="food-icon" src="@IconSrc(row.Food.Food)" onerror="@IconOnError(row.Food.Food)" loading="lazy" alt="" />
+                                                            }
+                                                            <span class="food-name">@row.Item.FoodName</span>
+                                                            @if (row.Item.IngredientSignature.Length > 0)
+                                                            {
+                                                                <span class="item-sub">@ShortVariantLabel(row.Item)</span>
+                                                            }
+                                                            @if (!row.Item.Resolved)
+                                                            {
+                                                                <span class="item-sub">not in the catalog right now</span>
+                                                            }
+                                                        </div>
                                                     </td>
                                                     <td>
                                                         <div class="fep-pills">
@@ -670,6 +705,7 @@
                 else
                 {
                     <MudTable T="FlatRow"
+                              @key="_tableSortEpoch"
                               @ref="_flatTable"
                               Items="@FlatFiltered"
                               Dense="true"
@@ -680,7 +716,7 @@
                               Breakpoint="Breakpoint.Sm"
                               Class="flat-table">
                         <HeaderContent>
-                            <MudTh Style="width: 110px;"></MudTh>
+                            <MudTh Style="width: 136px;"></MudTh>
                             <MudTh Style="width: 44px;"></MudTh>
                             <MudTh>
                                 <MudTableSortLabel T="FlatRow" SortBy="@(r => r.Food.BaseName + " " + (r.Food.Prep ?? " "))">Food</MudTableSortLabel>
@@ -727,7 +763,7 @@
                             </MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd Class="py-0 variant-actions">
+                            <MudTd DataLabel="Actions" Class="py-0 variant-actions">
                                 <MudIconButton Icon="@(IsFavorite(context.Food.Food.Name, context.V.Variant.IngredientSignature) ? Icons.Material.Filled.Star : Icons.Material.Filled.StarBorder)"
                                                Size="Size.Small"
                                                Class="@(IsFavorite(context.Food.Food.Name, context.V.Variant.IngredientSignature) ? "star-on" : "star-off")"
@@ -744,13 +780,13 @@
                                                title="Food details (recipe, preparations, all variations)"
                                                OnClick="() => ShowFoodDetailsAsync(context)" />
                             </MudTd>
-                            <MudTd Class="py-1">
+                            <MudTd DataLabel="Icon" Class="py-1">
                                 <img class="food-icon"
                                      src="@IconSrc(context.Food.Food)"
                                      onerror="@IconOnError(context.Food.Food)"
                                      loading="lazy" alt="" />
                             </MudTd>
-                            <MudTd>
+                            <MudTd DataLabel="Food">
                                 <span class="food-name">@context.Food.BaseName</span>
                                 @if (context.Food.Prep != null)
                                 {
@@ -762,7 +798,7 @@
                                           title="Discovered by @context.Food.Food.ContributedByName on @context.Food.Food.ImportedAt.ToString("yyyy-MM-dd")">New</span>
                                 }
                             </MudTd>
-                            <MudTd>
+                            <MudTd DataLabel="Recipe">
                                 @if (context.V.RecipeText.Length > 0)
                                 {
                                     @context.V.RecipeText
@@ -790,14 +826,14 @@
                                     </span>
                                 }
                             </MudTd>
-                            <MudTd Style="text-align: right;">@context.V.EffectiveEnergy</MudTd>
-                            <MudTd Style="text-align: right;">@ScaledHunger(context.V.EffectiveHunger).ToString("0.##")</MudTd>
+                            <MudTd DataLabel="Energy" Style="text-align: right;">@context.V.EffectiveEnergy</MudTd>
+                            <MudTd DataLabel="Hunger" Style="text-align: right;">@ScaledHunger(context.V.EffectiveHunger).ToString("0.##")</MudTd>
                             @if (_showStatColumns)
                             {
                                 foreach (var stat in StatOrderList)
                                 {
                                     var statTotal = context.V.StatTotals.GetValueOrDefault(stat);
-                                    <MudTd Style="text-align: right;">
+                                    <MudTd DataLabel="@stat" Style="text-align: right;">
                                         @if (statTotal > 0)
                                         {
                                             <span class="stat-value" style="--chip-color: @StatColor(stat);">
@@ -809,7 +845,7 @@
                             }
                             else
                             {
-                                <MudTd>
+                                <MudTd DataLabel="FEPs">
                                     <div class="fep-pills">
                                         @foreach (var fep in context.V.EffectiveFeps)
                                         {
@@ -825,28 +861,28 @@
                                 </MudTd>
                                 foreach (var token in SelectedStatColumns)
                                 {
-                                    <MudTd Style="text-align: right;">
+                                    <MudTd DataLabel="@($"{StatTokenLabel(token)} FEP")" Style="text-align: right;">
                                         <span class="stat-value" style="--chip-color: @StatColor(StatOfToken(token), IsTier2Token(token) ? 2 : 1);">
                                             @ScaledFep(StatTokenValue(context.V.StatTotals, context.V.StatTierTotals, token)).ToString("0.##")
                                         </span>
                                     </MudTd>
                                 }
                             }
-                            <MudTd Style="text-align: right;">
+                            <MudTd DataLabel="Total" Style="text-align: right;">
                                 <button type="button" class="cell-filter-btn" title="Filter: total ≥ this"
                                         @onclick="() => FilterByTotalValue(context.V.Total)"
                                         @onclick:stopPropagation="true">
                                     <strong>@ScaledFep(context.V.Total).ToString("0.#")</strong>
                                 </button>
                             </MudTd>
-                            <MudTd Style="text-align: right;">
+                            <MudTd DataLabel="+2 Total" Style="text-align: right;">
                                 <button type="button" class="cell-filter-btn" title="@WeightedTotalTitle"
                                         @onclick="() => FilterByWeightedTotalValue(context.V.WeightedTotal)"
                                         @onclick:stopPropagation="true">
                                     <strong>@ScaledFep(context.V.WeightedTotal).ToString("0.#")</strong>
                                 </button>
                             </MudTd>
-                            <MudTd Style="text-align: right;">
+                            <MudTd DataLabel="FEP/Hunger" Style="text-align: right;">
                                 @if (context.V.EffectiveHunger > 0)
                                 {
                                     <button type="button" class="cell-filter-btn" title="Filter: FEP/hunger ≥ this"
@@ -860,7 +896,7 @@
                                     <text>—</text>
                                 }
                             </MudTd>
-                            <MudTd Style="text-align: right;">
+                            <MudTd DataLabel="+2 FEP/H" Style="text-align: right;">
                                 @if (context.V.EffectiveHunger > 0)
                                 {
                                     <button type="button" class="cell-filter-btn" title="@WeightedEffTitle"
@@ -890,6 +926,7 @@
             else
             {
                 <MudTable T="FoodRow"
+                          @key="_tableSortEpoch"
                           @ref="_masterTable"
                           Items="@Filtered"
                           Dense="true"
@@ -900,8 +937,8 @@
                           RowClassFunc="@MasterRowClass"
                           Breakpoint="Breakpoint.Sm">
                     <HeaderContent>
-                        <MudTh Style="width: 36px;"></MudTh>
-                        <MudTh Style="width: 62px;"></MudTh>
+                        <MudTh Style="width: 40px;"></MudTh>
+                        <MudTh Style="width: 72px;"></MudTh>
                         <MudTh Style="width: 44px;"></MudTh>
                         <MudTh>
                             <MudTableSortLabel T="FoodRow" SortBy="@(r => r.BaseName + " " + (r.Prep ?? " "))">Food</MudTableSortLabel>
@@ -946,7 +983,7 @@
                         </MudTh>
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd Class="py-1 star-cell">
+                        <MudTd DataLabel="Favorite" Class="py-1 star-cell">
                             <span @onclick:stopPropagation="true">
                                 <MudIconButton Icon="@(IsFavorite(context.Food.Name, "") ? Icons.Material.Filled.Star : Icons.Material.Filled.StarBorder)"
                                                Size="Size.Small"
@@ -954,23 +991,25 @@
                                                OnClick="@(() => ToggleFavoriteAsync(context.Food.Name, ""))" />
                             </span>
                         </MudTd>
-                        <MudTd Class="py-1 drag-cell">
-                            <span class="drag-grip" draggable="true"
-                                  title="Drag onto a panel"
-                                  @ondragstart="() => StartFoodDrag(context.Food.Name)"
-                                  @ondragend="ClearDrag"
-                                  @onclick:stopPropagation="true">
-                                <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Size="Size.Small" />
+                        <MudTd DataLabel="Panels" Class="py-1 drag-cell">
+                            <span class="row-action-inline">
+                                <span class="drag-grip" draggable="true"
+                                      title="Drag onto a panel"
+                                      @ondragstart="() => StartFoodDrag(context.Food.Name)"
+                                      @ondragend="ClearDrag"
+                                      @onclick:stopPropagation="true">
+                                    <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Size="Size.Small" />
+                                </span>
+                                @AddToPanelMenu((context.Food.Name, ""))
                             </span>
-                            @AddToPanelMenu((context.Food.Name, ""))
                         </MudTd>
-                        <MudTd Class="py-1">
+                        <MudTd DataLabel="Icon" Class="py-1">
                             <img class="food-icon"
                                  src="@IconSrc(context.Food)"
                                  onerror="@IconOnError(context.Food)"
                                  loading="lazy" alt="" />
                         </MudTd>
-                        <MudTd>
+                        <MudTd DataLabel="Food">
                             <div class="drag-handle" draggable="true"
                                  @ondragstart="() => StartFoodDrag(context.Food.Name)"
                                  @ondragend="ClearDrag">
@@ -1017,7 +1056,7 @@
                                 }
                             </div>
                         </MudTd>
-                        <MudTd>
+                        <MudTd DataLabel="Satiations">
                             @if (context.Food.SatiationGroups.Count > 0)
                             {
                                 <div class="category-chips">
@@ -1032,14 +1071,14 @@
                                 <span class="detail-muted">—</span>
                             }
                         </MudTd>
-                        <MudTd Style="text-align: right;">@context.EffectiveEnergy</MudTd>
-                        <MudTd Style="text-align: right;">@ScaledHunger(context.EffectiveHunger).ToString("0.##")</MudTd>
+                        <MudTd DataLabel="Energy" Style="text-align: right;">@context.EffectiveEnergy</MudTd>
+                        <MudTd DataLabel="Hunger" Style="text-align: right;">@ScaledHunger(context.EffectiveHunger).ToString("0.##")</MudTd>
                         @if (_showStatColumns)
                         {
                             foreach (var stat in StatOrderList)
                             {
                                 var statTotal = context.StatTotals.GetValueOrDefault(stat);
-                                <MudTd Style="text-align: right;">
+                                <MudTd DataLabel="@stat" Style="text-align: right;">
                                     @if (statTotal > 0)
                                     {
                                         <span class="stat-value" style="--chip-color: @StatColor(stat);">
@@ -1051,7 +1090,7 @@
                         }
                         else
                         {
-                            <MudTd>
+                            <MudTd DataLabel="FEPs">
                                 <div class="fep-pills">
                                     @foreach (var fep in context.EffectiveFeps)
                                     {
@@ -1067,28 +1106,28 @@
                             </MudTd>
                             foreach (var token in SelectedStatColumns)
                             {
-                                <MudTd Style="text-align: right;">
+                                <MudTd DataLabel="@($"{StatTokenLabel(token)} FEP")" Style="text-align: right;">
                                     <span class="stat-value" style="--chip-color: @StatColor(StatOfToken(token), IsTier2Token(token) ? 2 : 1);">
                                         @ScaledFep(StatTokenValue(context.StatTotals, context.StatTierTotals, token)).ToString("0.##")
                                     </span>
                                 </MudTd>
                             }
                         }
-                        <MudTd Style="text-align: right;">
+                        <MudTd DataLabel="Total" Style="text-align: right;">
                             <button type="button" class="cell-filter-btn" title="Filter: total ≥ this"
                                     @onclick="() => FilterByTotal(context)"
                                     @onclick:stopPropagation="true">
                                 <strong>@ScaledFep(context.TotalFep).ToString("0.##")</strong>
                             </button>
                         </MudTd>
-                        <MudTd Style="text-align: right;">
+                        <MudTd DataLabel="+2 Total" Style="text-align: right;">
                             <button type="button" class="cell-filter-btn" title="@WeightedTotalTitle"
                                     @onclick="() => FilterByWeightedTotalValue(context.WeightedTotalFep)"
                                     @onclick:stopPropagation="true">
                                 <strong>@ScaledFep(context.WeightedTotalFep).ToString("0.##")</strong>
                             </button>
                         </MudTd>
-                        <MudTd Style="text-align: right;">
+                        <MudTd DataLabel="FEP/Hunger" Style="text-align: right;">
                             @if (context.EffectiveHunger > 0)
                             {
                                 <button type="button" class="cell-filter-btn" title="Filter: FEP/hunger ≥ this"
@@ -1102,7 +1141,7 @@
                                 <text>—</text>
                             }
                         </MudTd>
-                        <MudTd Style="text-align: right;">
+                        <MudTd DataLabel="+2 FEP/H" Style="text-align: right;">
                             @if (context.EffectiveHunger > 0)
                             {
                                 <button type="button" class="cell-filter-btn" title="@WeightedEffTitle"
@@ -1282,6 +1321,7 @@
                                         {
                                             <div class="variations-block">
                                                 <div class="detail-title">Preparations of @context.BaseName</div>
+                                                <div class="prep-compare-scroll">
                                                 <table class="prep-compare">
                                                     <tr>
                                                         <th></th>
@@ -1327,6 +1367,7 @@
                                                         </tr>
                                                     }
                                                 </table>
+                                                </div>
                                             </div>
                                         }
                                         @if (context.Food.VariantCount > 1 || (_focusFoodName == context.Food.Name && _focusVariantKey != null))
@@ -1339,6 +1380,7 @@
                                                 }
                                                 else
                                                 {
+                                                    var filteredVariants = FilteredVariants(context.Food.Id, context.Food.Name).ToList();
                                                     @if (context.Food.VariantCount > VariantsPerPage)
                                                     {
                                                         <MudTextField T="string"
@@ -1356,7 +1398,7 @@
                                                     }
 
                                                     <MudTable T="VariantRow"
-                                                              Items="@FilteredVariants(context.Food.Id, context.Food.Name)"
+                                                              Items="@filteredVariants"
                                                               Dense="true"
                                                               Hover="true"
                                                               Elevation="0"
@@ -1464,7 +1506,7 @@
                                                             <span class="detail-muted">No variations match the filter.</span>
                                                         </NoRecordsContent>
                                                         <PagerContent>
-                                                            @if (FilteredVariants(context.Food.Id, context.Food.Name).Count() > VariantsPerPage)
+                                                            @if (filteredVariants.Count > VariantsPerPage)
                                                             {
                                                                 <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
                                                             }
@@ -1778,7 +1820,12 @@
         get => _quality;
         set
         {
-            _quality = value;
+            var clamped = Math.Clamp(value, 1, 999);
+            if (_quality == clamped)
+            {
+                return;
+            }
+            _quality = clamped;
             // Absolute thresholds compare quality-scaled values, so the variant-aware
             // match set has to be recomputed for the new multiplier.
             QueueServerMatchRefresh();
@@ -1795,6 +1842,7 @@
     private string _filterResidual = string.Empty;
     private string _filterText = string.Empty;
     private List<FepFilterCondition> _allConditions = new();
+    private bool _showFilterBuilder;
 
     private string Search
     {
@@ -1804,6 +1852,7 @@
             _search = value ?? string.Empty;
             (_conditions, _residualSearch) = FepFilterParser.Parse(_search);
             RebuildAllConditions();
+            ResetTablePages();
         }
     }
 
@@ -1815,7 +1864,14 @@
             _filterText = value ?? string.Empty;
             (_filterConditions, _filterResidual) = FepFilterParser.Parse(_filterText);
             RebuildAllConditions();
+            ResetTablePages();
         }
+    }
+
+    private void ResetTablePages()
+    {
+        _masterTable?.NavigateTo(0);
+        _flatTable?.NavigateTo(0);
     }
 
     private void RebuildAllConditions()
@@ -1829,12 +1885,20 @@
     // like Nut Jerky shows up for str>50% when one of its variations passes even though the
     // base does not. Until a result lands (or on error), base-only evaluation is the fallback.
     private Dictionary<int, FoodConditionMatchDto>? _serverMatches;
+    private int _serverMatchesVersion;
     private CancellationTokenSource? _matchCts;
 
     private void QueueServerMatchRefresh()
     {
-        _matchCts?.Cancel();
+        var previous = _matchCts;
+        _matchCts = null;
+        if (previous != null)
+        {
+            previous.Cancel();
+            previous.Dispose();
+        }
         _serverMatches = null;
+        _serverMatchesVersion++;
 
         if (_allConditions.Count == 0)
         {
@@ -1866,6 +1930,7 @@
             if (!ct.IsCancellationRequested)
             {
                 _serverMatches = matches?.ToDictionary(m => m.FoodId);
+                _serverMatchesVersion++;
                 await InvokeAsync(StateHasChanged);
             }
         }
@@ -1960,7 +2025,24 @@
             return;
         }
 
+        // Static prerender: skip API fetches so the page doesn't load foods, recipe index, and panels twice.
+        if (HttpContext != null)
+        {
+            return;
+        }
+
         await Task.WhenAll(LoadCatalogAsync(), LoadPanelsAsync());
+    }
+
+    public void Dispose()
+    {
+        var cts = _matchCts;
+        _matchCts = null;
+        if (cts != null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
     }
 
     /// <summary>
@@ -2322,10 +2404,28 @@
         }
     }
 
-    private IEnumerable<FoodRow> Filtered
+    private List<FoodRow>? _filteredCache;
+    private string? _filteredCacheKey;
+    private List<FoodRow>? _countBaseCache;
+    private string? _countBaseCacheKey;
+
+    private string GroupedStateKey() => string.Join("|",
+        FlatStateKey(),
+        _rows.Count,
+        _serverMatchesVersion,
+        FlatRowsCurrent ? "1" : "0",
+        _highlightIds.Count > 0 ? string.Join(",", _highlightIds.OrderBy(i => i)) : string.Empty);
+
+    private List<FoodRow> Filtered
     {
         get
         {
+            var key = GroupedStateKey();
+            if (_filteredCache != null && _filteredCacheKey == key)
+            {
+                return _filteredCache;
+            }
+
             var rows = BaseFiltered;
 
             if (_selectedSatiations.Count > 0)
@@ -2373,11 +2473,13 @@
                 }
             }
 
-            return rows;
+            _filteredCache = rows.ToList();
+            _filteredCacheKey = key;
+            return _filteredCache;
         }
     }
 
-    private int FilteredCount => Filtered.Count();
+    private int FilteredCount => Filtered.Count;
 
     // ----- Flat "All recipes" view: data plumbing + memoized pipeline -----
     // ~50k rows make the grouped view's recompute-every-render LINQ style too expensive,
@@ -3205,8 +3307,14 @@
     /// Counts are therefore "add-one" — what the result becomes if you pick that chip
     /// next — which is the only reading that holds once a family AND-s several picks.
     /// </summary>
-    private IEnumerable<FoodRow> CountBase()
+    private List<FoodRow> CountBase()
     {
+        var key = GroupedStateKey();
+        if (_countBaseCache != null && _countBaseCacheKey == key)
+        {
+            return _countBaseCache;
+        }
+
         var rows = BaseFiltered;
 
         if (_activePanelNames != null)
@@ -3214,11 +3322,14 @@
             rows = rows.Where(r => _activePanelNames.Contains(r.Food.Name));
         }
 
-        return rows
+        _countBaseCache = rows
             .Where(r => MatchesSatiations(r.Food))
             .Where(r => MatchesPreps(r.Prep))
             .Where(MatchesStats)
-            .Where(r => MatchesWorlds(r.Food.Worlds));
+            .Where(r => MatchesWorlds(r.Food.Worlds))
+            .ToList();
+        _countBaseCacheKey = key;
+        return _countBaseCache;
     }
 
     private int StatCount(string token) => FlatActive
@@ -3308,6 +3419,7 @@
         {
             _selectedStats.Add(token);
         }
+        ResetTablePages();
     }
 
     private void ToggleSatiation(string satiation)
@@ -3316,6 +3428,7 @@
         {
             _selectedSatiations.Add(satiation);
         }
+        ResetTablePages();
     }
 
     private int PrepCount(string prep) => FlatActive
@@ -3328,6 +3441,7 @@
         {
             _selectedPreps.Add(prep);
         }
+        ResetTablePages();
     }
 
     private int WorldCount(string world) => FlatActive
@@ -3342,6 +3456,7 @@
         }
 
         AfterWorldChange();
+        ResetTablePages();
     }
 
     /// <summary>Replaces the whole world selection (deep links, Clear).</summary>
@@ -3806,6 +3921,8 @@
         _ => "eff"
     };
 
+    private int _tableSortEpoch;
+
     private void ToggleConditionSort(FepFilterCondition c)
     {
         var key = SortKeyOf(c);
@@ -3822,6 +3939,8 @@
         {
             _conditionSortKey = null;
         }
+        // Clear any active MudTable column header sort & jump back to page 0 so chip sort takes effect immediately.
+        _tableSortEpoch++;
     }
 
     // ----- Panels & favorites -----
@@ -4442,6 +4561,14 @@
         if (panel.IsOwn && (_draggingFood != null || (_draggingChip != null && _draggingChip.Value.PanelId != panel.Id)))
         {
             _dragOverPanelId = panel.Id;
+        }
+    }
+
+    private void OnPanelDragLeave(FoodPanelDto panel)
+    {
+        if (_dragOverPanelId == panel.Id)
+        {
+            _dragOverPanelId = null;
         }
     }
 

@@ -12,14 +12,14 @@ else if (!Invitations.Any())
 }
 else
 {
-    <MudTable Items="@Invitations" Hover="true" Dense="true">
+    <MudTable T="HnHMapperServer.Core.DTOs.InvitationDto" Items="@Invitations" Hover="true" Dense="true" RowsPerPage="25">
         <HeaderContent>
-            <MudTh>Code</MudTh>
-            <MudTh>Access</MudTh>
-            <MudTh>Uses</MudTh>
-            <MudTh>Created</MudTh>
-            <MudTh>Expires</MudTh>
-            <MudTh>Last used</MudTh>
+            <MudTh><MudTableSortLabel T="HnHMapperServer.Core.DTOs.InvitationDto" SortBy="@(x => x.InviteCode)">Code</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="HnHMapperServer.Core.DTOs.InvitationDto" SortBy="@(x => x.Preset ?? string.Empty)">Access</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="HnHMapperServer.Core.DTOs.InvitationDto" SortBy="@(x => x.UseCount)">Uses</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="HnHMapperServer.Core.DTOs.InvitationDto" SortBy="@(x => x.CreatedAt)" InitialDirection="SortDirection.Descending">Created</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="HnHMapperServer.Core.DTOs.InvitationDto" SortBy="@(x => x.ExpiresAt)">Expires</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="HnHMapperServer.Core.DTOs.InvitationDto" SortBy="@(x => x.UsedAt ?? DateTime.MinValue)">Last used</MudTableSortLabel></MudTh>
             <MudTh>Actions</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -41,7 +41,7 @@ else
                 @context.ExpiresAt.ToString("yyyy-MM-dd HH:mm")
             </MudTd>
             <MudTd DataLabel="Last used">
-                @(context.UsedAt?.ToString("yyyy-MM-dd HH:mm") ?? "-")
+                @(context.UsedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")
             </MudTd>
             <MudTd DataLabel="Actions">
                 @if (ShowCopy)
@@ -64,6 +64,9 @@ else
                 }
             </MudTd>
         </RowTemplate>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+        </PagerContent>
     </MudTable>
 }
 

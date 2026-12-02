@@ -24,21 +24,21 @@
 
         @if (_registered)
         {
-            <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Class="mb-3 glass-morphism" Dense="true">
+            <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Class="mb-3" Dense="true">
                 Account created. Log in to continue.
             </MudAlert>
         }
 
         @if (!string.IsNullOrEmpty(Invite))
         {
-            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3 glass-morphism" Dense="true">
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3" Dense="true">
                 Log in and you'll be taken back to your invite to join the map automatically.
             </MudAlert>
         }
 
         @if (!string.IsNullOrEmpty(_errorMessage))
         {
-            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-3 glass-morphism">
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-3">
                 @_errorMessage
             </MudAlert>
         }

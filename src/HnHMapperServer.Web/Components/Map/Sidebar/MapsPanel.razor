@@ -11,9 +11,9 @@
         <MudText Typo="Typo.body2" Class="mb-2">Current Map</MudText>
         <MudButton Variant="Variant.Outlined"
                    FullWidth="true"
-                   EndIcon="@Icons.Material.Filled.ArrowDropDown"
+                   EndIcon="@(showMapDropdown ? Icons.Material.Filled.ArrowDropUp : Icons.Material.Filled.ArrowDropDown)"
                    Style="justify-content: space-between; text-transform: none;"
-                   OnClick="@(()=> showMapDropdown = !showMapDropdown)">
+                   OnClick="@ToggleMapDropdown">
             @(SelectedMap?.MapInfo.Name ?? "Select Map")
         </MudButton>
         @if (showMapDropdown)
@@ -23,13 +23,14 @@
                     <MudList T="string" Dense="true">
                         @foreach (var map in Maps)
                         {
-                            <MudListItem T="string" OnClick="@(()=> SelectMapInternal(map))">
+                            var isSelected = SelectedMap?.ID == map.ID;
+                            <MudListItem T="string" Class="@(isSelected ? "mud-selected" : "")" OnClick="@(()=> SelectMapInternal(map))">
                                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
                                     @if (map.MapInfo.IsMainMap)
                                     {
                                         <MudIcon Icon="@Icons.Material.Filled.Home" Size="Size.Small" Color="Color.Primary" />
                                     }
-                                    <MudText>@map.MapInfo.Name</MudText>
+                                    <MudText Style="@(isSelected ? "font-weight: 600;" : "")">@map.MapInfo.Name</MudText>
                                     <MudSpacer />
                                     <MudText Typo="Typo.caption" Style="color: #67747f; white-space: nowrap;">
                                         @(map.Size == 1 ? "1 tile" : $"{map.Size:N0} tiles")
@@ -48,9 +49,9 @@
         <MudText Typo="Typo.body2" Class="mb-2">Overlay Map</MudText>
         <MudButton Variant="Variant.Outlined"
                    FullWidth="true"
-                   EndIcon="@Icons.Material.Filled.ArrowDropDown"
+                   EndIcon="@(showOverlayDropdown ? Icons.Material.Filled.ArrowDropUp : Icons.Material.Filled.ArrowDropDown)"
                    Style="justify-content: space-between; text-transform: none;"
-                   OnClick="@(()=> showOverlayDropdown = !showOverlayDropdown)">
+                   OnClick="@ToggleOverlayDropdown">
             @(OverlayMap?.MapInfo.Name ?? "None")
         </MudButton>
         @if (showOverlayDropdown)
@@ -58,16 +59,17 @@
             <div class="select-dropdown">
                 <MudPaper Elevation="8">
                     <MudList T="string" Dense="true">
-                        <MudListItem T="string" OnClick="@(()=> SelectOverlayInternal(null))">None</MudListItem>
+                        <MudListItem T="string" Class="@(OverlayMap == null ? "mud-selected" : "")" OnClick="@(()=> SelectOverlayInternal(null))">None</MudListItem>
                         @foreach (var map in Maps)
                         {
-                            <MudListItem T="string" OnClick="@(()=> SelectOverlayInternal(map))">
+                            var isOverlaySelected = OverlayMap?.ID == map.ID;
+                            <MudListItem T="string" Class="@(isOverlaySelected ? "mud-selected" : "")" OnClick="@(()=> SelectOverlayInternal(map))">
                                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
                                     @if (map.MapInfo.IsMainMap)
                                     {
                                         <MudIcon Icon="@Icons.Material.Filled.Home" Size="Size.Small" Color="Color.Primary" />
                                     }
-                                    <MudText>@map.MapInfo.Name</MudText>
+                                    <MudText Style="@(isOverlaySelected ? "font-weight: 600;" : "")">@map.MapInfo.Name</MudText>
                                     <MudSpacer />
                                     <MudText Typo="Typo.caption" Style="color: #67747f; white-space: nowrap;">
                                         @(map.Size == 1 ? "1 tile" : $"{map.Size:N0} tiles")
@@ -254,6 +256,18 @@
     // Inline dropdown state toggles
     private bool showMapDropdown = false;
     private bool showOverlayDropdown = false;
+
+    private void ToggleMapDropdown()
+    {
+        showMapDropdown = !showMapDropdown;
+        if (showMapDropdown) showOverlayDropdown = false;
+    }
+
+    private void ToggleOverlayDropdown()
+    {
+        showOverlayDropdown = !showOverlayDropdown;
+        if (showOverlayDropdown) showMapDropdown = false;
+    }
 
     private async Task SelectMapInternal(MapInfoModel map)
     {

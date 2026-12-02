@@ -1,10 +1,12 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
 @using HnHMapperServer.Services.Interfaces
 @using HnHMapperServer.Web.Services
 @using HnHMapperServer.Web.Components.Shared
 @using MudBlazor.Utilities
 @inject IBuildInfoProvider BuildInfoProvider
 @inject VersionClient VersionClient
+@inject NavigationManager NavigationManager
 
 <MudThemeProvider Theme="_customTheme" />
 <MudPopoverProvider />
@@ -13,65 +15,103 @@
 
 <MudLayout>
     <MudAppBar Elevation="0" Class="glass-appbar">
-        <MudText Typo="Typo.h6" Class="ml-3">HnH Mapper</MudText>
-        <MudSpacer />
+        <a href="/" class="appbar-brand" title="HnH Mapper Home">
+            <MudText Typo="Typo.h6" Class="appbar-brand-text">HnH Mapper</MudText>
+        </a>
 
         <AuthorizeView>
             <Authorized>
-                <!-- Map menu: current map, switch, create / join / copy invite link (always visible) -->
+                <!-- Active map / community selector pill beside the brand -->
                 <TenantSelectorDropdown />
 
-                <!-- Notification Center -->
-                <NotificationCenter />
+                <MudSpacer />
 
-                <MudButton StartIcon="@Icons.Material.Filled.Home"
-                           Color="Color.Inherit"
-                           Href="/">
-                    <span class="d-none d-md-inline">Dashboard</span>
-                </MudButton>
+                <!-- Right-aligned navigation + utilities in clean logical groups -->
+                <div class="appbar-nav-group">
+                    <MudButton StartIcon="@Icons.Material.Filled.Home"
+                               Color="Color.Inherit"
+                               Class="@NavClass("/")"
+                               Href="/"
+                               title="Dashboard">
+                        <span class="d-none d-md-inline">Dashboard</span>
+                    </MudButton>
 
-                <MudButton StartIcon="@Icons.Material.Filled.Map"
-                           Color="Color.Inherit"
-                           Href="/map">
-                    <span class="d-none d-md-inline">Map</span>
-                </MudButton>
+                    <MudButton StartIcon="@Icons.Material.Filled.Map"
+                               Color="Color.Inherit"
+                               Class="@NavClass("/map")"
+                               Href="/map"
+                               title="Map">
+                        <span class="d-none d-md-inline">Map</span>
+                    </MudButton>
 
-                <MudButton StartIcon="@Icons.Material.Filled.Restaurant"
-                           Color="Color.Inherit"
-                           Href="/cookbook">
-                    <span class="d-none d-md-inline">Cookbook</span>
-                </MudButton>
+                    <MudButton StartIcon="@Icons.Material.Filled.Restaurant"
+                               Color="Color.Inherit"
+                               Class="@NavClass("/cookbook")"
+                               Href="/cookbook"
+                               title="Cookbook">
+                        <span class="d-none d-md-inline">Cookbook</span>
+                    </MudButton>
 
-                <AuthorizeView Roles="SuperAdmin" Context="superAdminAuth">
-                    <Authorized>
-                        <MudButton StartIcon="@Icons.Material.Filled.SupervisorAccount"
-                                   Color="Color.Inherit"
-                                   Href="/superadmin">
-                            <span class="d-none d-md-inline">Admin Panel</span>
-                        </MudButton>
-                    </Authorized>
-                </AuthorizeView>
+                    <AuthorizeView Roles="SuperAdmin,TenantAdmin" Context="anyAdminAuth">
+                        <Authorized>
+                            <span class="appbar-nav-divider" aria-hidden="true"></span>
+                        </Authorized>
+                    </AuthorizeView>
 
-                <AuthorizeView Roles="TenantAdmin" Context="tenantAdminAuth">
-                    <Authorized>
-                        <MudButton StartIcon="@Icons.Material.Filled.AdminPanelSettings"
-                                   Color="Color.Inherit"
-                                   Href="/admin">
-                            <span class="d-none d-md-inline">Map admin</span>
-                        </MudButton>
-                    </Authorized>
-                </AuthorizeView>
+                    <AuthorizeView Roles="TenantAdmin" Context="tenantAdminAuth">
+                        <Authorized>
+                            <MudButton StartIcon="@Icons.Material.Filled.AdminPanelSettings"
+                                       Color="Color.Inherit"
+                                       Class="@NavClass("/admin")"
+                                       Href="/admin"
+                                       title="Map admin">
+                                <span class="d-none d-md-inline">Map admin</span>
+                            </MudButton>
+                        </Authorized>
+                    </AuthorizeView>
 
-                <MudMenu Icon="@Icons.Material.Filled.AccountCircle"
-                         Color="Color.Inherit"
-                         Dense="true"
-                         AriaLabel="User account menu">
-                    <MudMenuItem Href="/account" Icon="@Icons.Material.Filled.ManageAccounts">Account &amp; sign-in</MudMenuItem>
-                    <MudMenuItem Href="/password" Icon="@Icons.Material.Filled.Lock">Change Password</MudMenuItem>
-                    <MudMenuItem Href="/api/logout" Icon="@Icons.Material.Filled.Logout">Logout</MudMenuItem>
-                </MudMenu>
+                    <AuthorizeView Roles="SuperAdmin" Context="superAdminAuth">
+                        <Authorized>
+                            <MudButton StartIcon="@Icons.Material.Filled.SupervisorAccount"
+                                       Color="Color.Inherit"
+                                       Class="@NavClass("/superadmin")"
+                                       Href="/superadmin"
+                                       title="Admin Panel">
+                                <span class="d-none d-md-inline">Admin Panel</span>
+                            </MudButton>
+                        </Authorized>
+                    </AuthorizeView>
+                </div>
+
+                <span class="appbar-nav-divider" aria-hidden="true"></span>
+
+                <!-- Utility controls: notifications & account -->
+                <div class="appbar-utility-group">
+                    <NotificationCenter />
+
+                    <MudMenu Icon="@Icons.Material.Filled.AccountCircle"
+                             Color="Color.Inherit"
+                             Dense="true"
+                             Class="appbar-account-menu"
+                             AnchorOrigin="Origin.BottomRight"
+                             TransformOrigin="Origin.TopRight"
+                             AriaLabel="User account menu">
+                        @if (!string.IsNullOrWhiteSpace(context.User.Identity?.Name))
+                        {
+                            <div class="px-4 py-2" style="border-bottom: 1px solid rgba(44, 62, 80, 0.1);">
+                                <MudText Typo="Typo.caption" Class="ck-text-secondary">Signed in as</MudText>
+                                <MudText Typo="Typo.subtitle2" Style="font-weight: 600;">@context.User.Identity.Name</MudText>
+                            </div>
+                        }
+                        <MudMenuItem Href="/account" Icon="@Icons.Material.Filled.ManageAccounts">Account &amp; sign-in</MudMenuItem>
+                        <MudMenuItem Href="/password" Icon="@Icons.Material.Filled.Lock">Change Password</MudMenuItem>
+                        <MudDivider Class="my-1" />
+                        <MudMenuItem Href="/api/logout" Icon="@Icons.Material.Filled.Logout">Logout</MudMenuItem>
+                    </MudMenu>
+                </div>
             </Authorized>
             <NotAuthorized>
+                <MudSpacer />
                 <MudButton Href="/login" Variant="Variant.Text" Color="Color.Inherit">Login</MudButton>
             </NotAuthorized>
         </AuthorizeView>
@@ -82,8 +122,8 @@
     </MudMainContent>
 </MudLayout>
 
-<!-- Version Footer -->
-<div style="position: fixed; bottom: 8px; left: 8px; z-index: 1000; font-size: 11px; color: rgba(0,0,0,0.4); background: rgba(255,255,255,0.8); padding: 4px 8px; border-radius: 4px; font-family: monospace;">
+<!-- Version Footer (non-blocking so it never obscures map/page interactions) -->
+<div style="position: fixed; bottom: 4px; left: 8px; z-index: 900; pointer-events: none; font-size: 11px; color: rgba(44,62,80,0.55); background: rgba(255,255,255,0.72); padding: 2px 7px; border-radius: 4px; font-family: monospace;">
     @if (!string.IsNullOrEmpty(_versionText))
     {
         @_versionText
@@ -109,30 +149,64 @@
 
 @code {
     private string _versionText = string.Empty;
+    private string _currentPath = "/";
 
-    // Custom glassmorphism-friendly theme with neutral colors
+    // Custom glassmorphism-friendly theme with accessible contrast on light frosted surfaces
     private MudTheme _customTheme = new()
     {
         PaletteLight = new PaletteLight()
         {
-            Primary = new MudColor("#64B5F6"), // Soft blue - works well with glass
-            Secondary = new MudColor("#81C784"), // Soft green
-            Tertiary = new MudColor("#FFB74D"), // Soft amber
-            AppbarText = new MudColor("#424242"), // Dark gray text for contrast
+            Primary = new MudColor("#1E88E5"),
+            Secondary = new MudColor("#2E7D32"),
+            Tertiary = new MudColor("#B45309"),
+            AppbarText = new MudColor("#2c3e50"),
             DrawerBackground = new MudColor("#FFFFFF"),
             Surface = new MudColor("#FFFFFF"),
             Background = new MudColor("#F5F5F5"),
-            TextPrimary = new MudColor("#424242"),
-            TextSecondary = new MudColor("#616161")
+            TextPrimary = new MudColor("#2c3e50"),
+            TextSecondary = new MudColor("#5b6770")
         },
         LayoutProperties = new LayoutProperties()
         {
-            DefaultBorderRadius = "8px" // Rounded corners for modern look
+            DefaultBorderRadius = "8px"
         }
     };
 
+    private void UpdateCurrentPath(string uri)
+    {
+        if (Uri.TryCreate(uri, UriKind.Absolute, out var parsed))
+        {
+            var path = parsed.AbsolutePath.TrimEnd('/');
+            _currentPath = string.IsNullOrEmpty(path) ? "/" : path;
+        }
+        else
+        {
+            _currentPath = "/";
+        }
+    }
+
+    private string NavClass(string href)
+    {
+        var target = href.TrimEnd('/');
+        if (string.IsNullOrEmpty(target)) target = "/";
+        var isActive = target == "/"
+            ? string.Equals(_currentPath, "/", StringComparison.OrdinalIgnoreCase)
+            : _currentPath.Equals(target, StringComparison.OrdinalIgnoreCase)
+              || _currentPath.StartsWith(target + "/", StringComparison.OrdinalIgnoreCase);
+        return isActive ? "nav-active" : string.Empty;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdateCurrentPath(e.Location);
+        InvokeAsync(StateHasChanged);
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        UpdateCurrentPath(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+
         // Get Web version from the provider
         var webVersion = BuildInfoProvider.Get("web");
         
@@ -153,5 +227,10 @@
         {
             _versionText = $"Web {webVer} {webBuild} | API n/a";
         }
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
     }
 }

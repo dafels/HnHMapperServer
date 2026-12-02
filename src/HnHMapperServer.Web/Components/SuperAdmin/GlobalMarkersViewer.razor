@@ -13,141 +13,140 @@
             <MudButton Variant="Variant.Filled"
                       Color="Color.Primary"
                       StartIcon="@Icons.Material.Filled.Refresh"
-                      OnClick="LoadMarkers"
+                      OnClick="Reload"
                       Disabled="@_isLoading">
                 Refresh
             </MudButton>
         </div>
 
-        @if (_isLoading)
-        {
-            <MudProgressLinear Indeterminate="true" />
-        }
-        else if (_response == null || !_response.Markers.Any())
-        {
-            <MudAlert Severity="Severity.Info">
-                No markers found across all tenants.
-            </MudAlert>
-        }
-        else
-        {
-            <MudTable T="GlobalMarkerDto" Items="@_response.Markers" Hover="true" Dense="true">
-                <ToolBarContent>
-                    <MudText Typo="Typo.body2" Class="mr-2">
-                        Showing @_response.Markers.Count markers on page @_currentPage of @_response.TotalPages (@_response.TotalCount total)
-                    </MudText>
-                    <MudSpacer />
-                    <MudSelect T="int" @bind-Value="_pageSize" Label="Page Size" Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mr-2" Style="width: 120px;">
-                        <MudSelectItem Value="25">25</MudSelectItem>
-                        <MudSelectItem Value="50">50</MudSelectItem>
-                        <MudSelectItem Value="100">100</MudSelectItem>
-                        <MudSelectItem Value="200">200</MudSelectItem>
-                    </MudSelect>
-                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.NavigateBefore" OnClick="PreviousPage" Disabled="@(_currentPage <= 1)" Size="Size.Small">Previous</MudButton>
-                    <MudButton Variant="Variant.Outlined" EndIcon="@Icons.Material.Filled.NavigateNext" OnClick="NextPage" Disabled="@(_currentPage >= _response.TotalPages)" Size="Size.Small" Class="ml-2">Next</MudButton>
-                </ToolBarContent>
-                <HeaderContent>
-                    <MudTh>ID</MudTh>
-                    <MudTh>Name</MudTh>
-                    <MudTh>Tenant</MudTh>
-                    <MudTh>Map</MudTh>
-                    <MudTh>Position</MudTh>
-                    <MudTh>Status</MudTh>
-                    <MudTh>Ready</MudTh>
-                </HeaderContent>
-                <RowTemplate>
-                    <MudTd DataLabel="ID">
-                        <code>@context.Id</code>
-                    </MudTd>
-                    <MudTd DataLabel="Name">
-                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
-                            @if (!string.IsNullOrEmpty(context.Image))
-                            {
-                                <img src="@context.Image" alt="@context.Name" style="width: 24px; height: 24px;" />
-                            }
-                            <MudText Typo="Typo.body2">@context.Name</MudText>
-                        </MudStack>
-                    </MudTd>
-                    <MudTd DataLabel="Tenant">
-                        <MudStack Spacing="0">
-                            <MudText Typo="Typo.body2">@context.TenantName</MudText>
-                            <code class="text-muted" style="font-size: 0.75rem;">@context.TenantId</code>
-                        </MudStack>
-                    </MudTd>
-                    <MudTd DataLabel="Map">
-                        <MudStack Spacing="0">
-                            <MudText Typo="Typo.body2">@context.MapName</MudText>
-                            <code class="text-muted" style="font-size: 0.75rem;">ID: @context.MapId</code>
-                        </MudStack>
-                    </MudTd>
-                    <MudTd DataLabel="Position">
-                        <MudText Typo="Typo.body2">(@context.PositionX, @context.PositionY)</MudText>
-                    </MudTd>
-                    <MudTd DataLabel="Status">
-                        <MudChip T="string" Size="Size.Small" Color="@(context.Hidden ? Color.Warning : Color.Success)">
-                            @(context.Hidden ? "Hidden" : "Visible")
-                        </MudChip>
-                    </MudTd>
-                    <MudTd DataLabel="Ready">
-                        <MudChip T="string" Size="Size.Small" Color="@(context.Ready ? Color.Success : Color.Default)">
-                            @(context.Ready ? "Ready" : "Not Ready")
-                        </MudChip>
-                    </MudTd>
-                </RowTemplate>
-            </MudTable>
-
-            @if (_response.TotalPages > 1)
-            {
-                <div class="d-flex justify-center mt-3">
-                    <MudPagination Count="@_response.TotalPages" Selected="@_currentPage" SelectedChanged="@OnPageChanged" />
-                </div>
-            }
-        }
+        <MudTable @ref="_table"
+                  T="GlobalMarkerDto"
+                  ServerData="LoadServerData"
+                  Hover="true"
+                  Dense="true"
+                  RowsPerPage="50"
+                  Loading="@_isLoading"
+                  LoadingProgressColor="Color.Primary">
+            <ToolBarContent>
+                <MudTextField T="string"
+                              Value="@_searchString"
+                              ValueChanged="OnSearchChanged"
+                              Placeholder="Search marker name or tenant..."
+                              Clearable="true"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              IconSize="Size.Medium"
+                              Immediate="true"
+                              DebounceInterval="300"
+                              Class="mt-0" />
+                <MudSpacer />
+                <MudText Typo="Typo.body2" Class="ck-text-secondary">@_totalCount.ToString("N0") markers</MudText>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh><MudTableSortLabel T="GlobalMarkerDto" SortLabel="id" InitialDirection="SortDirection.Descending">ID</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="GlobalMarkerDto" SortLabel="name">Name</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="GlobalMarkerDto" SortLabel="tenant">Tenant</MudTableSortLabel></MudTh>
+                <MudTh>Map</MudTh>
+                <MudTh>Position</MudTh>
+                <MudTh><MudTableSortLabel T="GlobalMarkerDto" SortLabel="status">Status</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="GlobalMarkerDto" SortLabel="ready">Ready</MudTableSortLabel></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="ID">
+                    <code>@context.Id</code>
+                </MudTd>
+                <MudTd DataLabel="Name">
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                        @if (!string.IsNullOrEmpty(context.Image))
+                        {
+                            <img src="@NormalizeIconUrl(context.Image)" alt="@context.Name" style="width: 24px; height: 24px; object-fit: contain;" loading="lazy" />
+                        }
+                        <MudText Typo="Typo.body2">@context.Name</MudText>
+                    </MudStack>
+                </MudTd>
+                <MudTd DataLabel="Tenant">
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.body2">@context.TenantName</MudText>
+                        <code class="ck-text-secondary" style="font-size: 0.75rem;">@context.TenantId</code>
+                    </MudStack>
+                </MudTd>
+                <MudTd DataLabel="Map">
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.body2">@context.MapName</MudText>
+                        <code class="ck-text-secondary" style="font-size: 0.75rem;">ID: @context.MapId</code>
+                    </MudStack>
+                </MudTd>
+                <MudTd DataLabel="Position">
+                    <MudText Typo="Typo.body2">(@context.PositionX, @context.PositionY)</MudText>
+                </MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.Hidden ? Color.Warning : Color.Success)">
+                        @(context.Hidden ? "Hidden" : "Visible")
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Ready">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.Ready ? Color.Success : Color.Default)">
+                        @(context.Ready ? "Ready" : "Not Ready")
+                    </MudChip>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No markers found.</MudText>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new[] { 25, 50, 100, 200 }" />
+            </PagerContent>
+        </MudTable>
     </MudStack>
 </MudPaper>
 
 @code {
-    private MarkerResponse? _response;
-    private bool _isLoading = true;
-    private int _currentPage = 1;
-    private int _pageSize = 100;
-    private int _previousPageSize = 100;
+    private MudTable<GlobalMarkerDto>? _table;
+    private bool _isLoading;
+    private string _searchString = string.Empty;
+    private int _totalCount;
 
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadMarkers();
-    }
+    private Task Reload() => _table?.ReloadServerData() ?? Task.CompletedTask;
 
-    protected override async Task OnParametersSetAsync()
+    private Task OnSearchChanged(string value)
     {
-        if (_pageSize != _previousPageSize)
+        _searchString = value ?? string.Empty;
+        if (_table == null) return Task.CompletedTask;
+        if (_table.CurrentPage != 0)
         {
-            _previousPageSize = _pageSize;
-            _currentPage = 1; // Reset to first page when page size changes
-            await LoadMarkers();
+            _table.NavigateTo(0);
+            return Task.CompletedTask;
         }
+        return _table.ReloadServerData();
     }
 
-    private async Task LoadMarkers()
+    private async Task<TableData<GlobalMarkerDto>> LoadServerData(TableState state, CancellationToken token)
     {
         _isLoading = true;
         try
         {
-            Logger.LogInformation("LoadMarkers: Loading markers (page {Page}, pageSize {PageSize})", _currentPage, _pageSize);
             var httpClient = HttpClientFactory.CreateClient("API");
-            var response = await httpClient.GetAsync($"/api/superadmin/markers?page={_currentPage}&pageSize={_pageSize}");
+            var url = $"/api/superadmin/markers?page={state.Page + 1}&pageSize={state.PageSize}";
+            if (!string.IsNullOrWhiteSpace(_searchString))
+                url += $"&search={Uri.EscapeDataString(_searchString.Trim())}";
+            if (!string.IsNullOrEmpty(state.SortLabel) && state.SortDirection != SortDirection.None)
+                url += $"&sortBy={state.SortLabel}&sortDesc={(state.SortDirection == SortDirection.Descending ? "true" : "false")}";
 
+            var response = await httpClient.GetAsync(url, token);
             if (response.IsSuccessStatusCode)
             {
-                _response = await response.Content.ReadFromJsonAsync<MarkerResponse>();
-                Logger.LogInformation("LoadMarkers: Loaded {Count} markers", _response?.Markers?.Count ?? 0);
+                var data = await response.Content.ReadFromJsonAsync<MarkerResponse>(token);
+                _totalCount = data?.TotalCount ?? 0;
+                return new TableData<GlobalMarkerDto> { Items = data?.Markers ?? new(), TotalItems = _totalCount };
             }
-            else
-            {
-                var errorBody = await response.Content.ReadAsStringAsync();
-                Logger.LogWarning("Failed to load markers: {StatusCode}, Body={Body}", response.StatusCode, errorBody);
-                Snackbar.Add("Failed to load markers. Please try again.", Severity.Error);
-            }
+
+            var errorBody = await response.Content.ReadAsStringAsync(token);
+            Logger.LogWarning("Failed to load markers: {StatusCode}, Body={Body}", response.StatusCode, errorBody);
+            Snackbar.Add("Failed to load markers. Please try again.", Severity.Error);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer sort/page/search request
         }
         catch (Exception ex)
         {
@@ -158,30 +157,19 @@
         {
             _isLoading = false;
         }
+        return new TableData<GlobalMarkerDto> { Items = Array.Empty<GlobalMarkerDto>(), TotalItems = _totalCount };
     }
 
-    private async Task OnPageChanged(int page)
+    private static string NormalizeIconUrl(string image)
     {
-        _currentPage = page;
-        await LoadMarkers();
-    }
-
-    private async Task PreviousPage()
-    {
-        if (_currentPage > 1)
+        var path = image.StartsWith('/') ? image : "/" + image;
+        if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            && !path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+            && !path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
         {
-            _currentPage--;
-            await LoadMarkers();
+            path += ".png";
         }
-    }
-
-    private async Task NextPage()
-    {
-        if (_response != null && _currentPage < _response.TotalPages)
-        {
-            _currentPage++;
-            await LoadMarkers();
-        }
+        return path;
     }
 
     public class MarkerResponse

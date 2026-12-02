@@ -137,15 +137,29 @@ else
         </MudText>
         @if (_tenant.Users.Any())
         {
-            <MudTable T="TenantUserDto" Items="@_tenant.Users" Dense="true" Hover="true">
+            <MudTable T="TenantUserDto" Items="@FilteredTenantUsers" Dense="true" Hover="true" RowsPerPage="25">
+                <ToolBarContent>
+                    <MudTextField T="string"
+                                  @bind-Value="_userSearch"
+                                  Placeholder="Search username, role, or permission..."
+                                  Clearable="true"
+                                  Immediate="true"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  IconSize="Size.Medium"
+                                  Class="mt-0"
+                                  Style="max-width: 320px;" />
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary">@FilteredTenantUsers.Count() of @_tenant.Users.Count users</MudText>
+                </ToolBarContent>
                 <HeaderContent>
-                    <MudTh>Username</MudTh>
-                    <MudTh>Role</MudTh>
-                    <MudTh>Permissions</MudTh>
-                    <MudTh>Sign-in</MudTh>
-                    <MudTh>Joined</MudTh>
-                    <MudTh>Joined via</MudTh>
-                    <MudTh>Status</MudTh>
+                    <MudTh><MudTableSortLabel T="TenantUserDto" SortBy="@(x => x.Username)">Username</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantUserDto" SortBy="@(x => x.Role)">Role</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantUserDto" SortBy="@(x => string.Join(',', x.Permissions))">Permissions</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantUserDto" SortBy="@(x => string.Join(',', x.SignInMethods))">Sign-in</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantUserDto" SortBy="@(x => x.JoinedAt)" InitialDirection="SortDirection.Descending">Joined</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantUserDto" SortBy="@(x => JoinSourceLabel(x.JoinSource))">Joined via</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantUserDto" SortBy="@(x => x.PendingApproval)">Status</MudTableSortLabel></MudTh>
                     <MudTh>Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -205,6 +219,12 @@ else
                         </MudStack>
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No users match your search.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                </PagerContent>
             </MudTable>
         }
         else
@@ -218,6 +238,15 @@ else
     [Parameter] public string TenantId { get; set; } = string.Empty;
 
     private TenantDetailsDto? _tenant;
+    private string _userSearch = string.Empty;
+
+    private IEnumerable<TenantUserDto> FilteredTenantUsers => _tenant == null
+        ? Enumerable.Empty<TenantUserDto>()
+        : string.IsNullOrWhiteSpace(_userSearch)
+            ? _tenant.Users
+            : _tenant.Users.Where(u => u.Username.Contains(_userSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                                    || u.Role.Contains(_userSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                                    || u.Permissions.Any(p => p.Contains(_userSearch.Trim(), StringComparison.OrdinalIgnoreCase)));
 
     private static string JoinSourceLabel(string? source) => source switch
     {

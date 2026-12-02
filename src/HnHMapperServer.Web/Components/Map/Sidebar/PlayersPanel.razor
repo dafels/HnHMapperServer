@@ -4,6 +4,7 @@
 <!-- Players panel with filter and list -->
 <MudTextField @bind-Value="playerFilter"
               Placeholder="Filter players..."
+              Clearable="true"
               Adornment="Adornment.Start"
               AdornmentIcon="@Icons.Material.Outlined.Search"
               Variant="Variant.Outlined"
@@ -40,8 +41,7 @@
             var isMyCharacter = player.Name == MyCharacterName;
             var isFollowed = FollowingCharacterId == player.Id;
             <MudListItem T="string" OnClick="@(() => OnPlayerSelected.InvokeAsync(player))"
-                         Class="@GetRowClass(isMyCharacter, isFollowed)"
-                         Style="@GetRowStyle(isMyCharacter)">
+                         Class="@GetRowClass(isMyCharacter, isFollowed)">
                 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Style="width: 100%;">
                     <MudStack Row="false" Spacing="0">
                         <MudText Typo="Typo.body2">
@@ -51,7 +51,7 @@
                                 <MudIcon Icon="@Icons.Material.Filled.MyLocation" Size="Size.Small" Color="Color.Success" Class="ml-1" />
                             }
                         </MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">@GetMapName(player.Map)</MudText>
+                        <MudText Typo="Typo.caption" Class="ck-text-secondary">@GetMapName(player.Map)</MudText>
                     </MudStack>
                     <MudIconButton Icon="@(isMyCharacter ? Icons.Material.Filled.Star : Icons.Material.Outlined.StarBorder)"
                                    Size="Size.Small"
@@ -157,16 +157,9 @@ else
     /// </summary>
     private string GetRowClass(bool isMyCharacter, bool isFollowed)
     {
+        if (isMyCharacter && isFollowed) return "mud-selected-item my-character-row";
         if (isFollowed) return "mud-selected-item";
-        return "";
-    }
-
-    /// <summary>
-    /// Get inline style for player row (gold tint for my character)
-    /// </summary>
-    private string GetRowStyle(bool isMyCharacter)
-    {
-        if (isMyCharacter) return "background-color: rgba(255, 193, 7, 0.15);";
+        if (isMyCharacter) return "my-character-row";
         return "";
     }
 }

@@ -1421,7 +1421,10 @@ public static class SuperadminEndpoints
         ILogger<Program> logger,
         int page = 1,
         int pageSize = 100,
-        string? tenantId = null)
+        string? tenantId = null,
+        string? search = null,
+        string? sortBy = null,
+        bool sortDesc = true)
     {
         try
         {
@@ -1429,20 +1432,49 @@ public static class SuperadminEndpoints
             if (page < 1) page = 1;
 
             var filterTenantId = string.IsNullOrEmpty(tenantId) ? null : tenantId;
+            var term = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
             var skip = (page - 1) * pageSize;
 
-            // Static queries (optional tenant as "null || match") so they can be precompiled.
+            // Static queries per sort branch so they can be precompiled for Native AOT.
             var totalCount = await db.Markers
                 .IgnoreQueryFilters()
-                .Where(m => filterTenantId == null || m.TenantId == filterTenantId)
+                .Where(m => (filterTenantId == null || m.TenantId == filterTenantId)
+                            && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
                 .CountAsync();
-            var markers = await db.Markers
-                .IgnoreQueryFilters()
-                .Where(m => filterTenantId == null || m.TenantId == filterTenantId)
-                .OrderByDescending(m => m.Id)
-                .Skip(skip)
-                .Take(pageSize)
-                .ToListAsync();
+
+            var markers = (sortBy?.ToLowerInvariant(), sortDesc) switch
+            {
+                ("id", false) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderBy(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("name", true) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderByDescending(m => m.Name).ThenByDescending(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("name", false) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderBy(m => m.Name).ThenBy(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("tenant", true) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderByDescending(m => m.TenantId).ThenByDescending(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("tenant", false) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderBy(m => m.TenantId).ThenBy(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("status", true) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderByDescending(m => m.Hidden).ThenByDescending(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("status", false) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderBy(m => m.Hidden).ThenBy(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("ready", true) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderByDescending(m => m.Ready).ThenByDescending(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("ready", false) => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderBy(m => m.Ready).ThenBy(m => m.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                _ => await db.Markers.IgnoreQueryFilters()
+                    .Where(m => (filterTenantId == null || m.TenantId == filterTenantId) && (term == null || m.Name.Contains(term) || m.TenantId.Contains(term)))
+                    .OrderByDescending(m => m.Id).Skip(skip).Take(pageSize).ToListAsync()
+            };
 
             var markerDtos = new List<GlobalMarkerDto>();
 
@@ -1523,7 +1555,10 @@ public static class SuperadminEndpoints
         ILogger<Program> logger,
         int page = 1,
         int pageSize = 100,
-        string? tenantId = null)
+        string? tenantId = null,
+        string? search = null,
+        string? sortBy = null,
+        bool sortDesc = true)
     {
         try
         {
@@ -1531,20 +1566,55 @@ public static class SuperadminEndpoints
             if (page < 1) page = 1;
 
             var filterTenantId = string.IsNullOrEmpty(tenantId) ? null : tenantId;
+            var term = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
             var skip = (page - 1) * pageSize;
 
-            // Static queries (optional tenant as "null || match") so they can be precompiled.
+            // Static queries per sort branch so they can be precompiled for Native AOT.
             var totalCount = await db.CustomMarkers
                 .IgnoreQueryFilters()
-                .Where(cm => filterTenantId == null || cm.TenantId == filterTenantId)
+                .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId)
+                             && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
                 .CountAsync();
-            var customMarkers = await db.CustomMarkers
-                .IgnoreQueryFilters()
-                .Where(cm => filterTenantId == null || cm.TenantId == filterTenantId)
-                .OrderByDescending(cm => cm.PlacedAt)
-                .Skip(skip)
-                .Take(pageSize)
-                .ToListAsync();
+
+            var customMarkers = (sortBy?.ToLowerInvariant(), sortDesc) switch
+            {
+                ("id", true) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderByDescending(cm => cm.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("id", false) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderBy(cm => cm.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("title", true) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderByDescending(cm => cm.Title).ThenByDescending(cm => cm.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("title", false) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderBy(cm => cm.Title).ThenBy(cm => cm.Id).Skip(skip).Take(pageSize).ToListAsync(),
+                ("tenant", true) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderByDescending(cm => cm.TenantId).ThenByDescending(cm => cm.PlacedAt).Skip(skip).Take(pageSize).ToListAsync(),
+                ("tenant", false) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderBy(cm => cm.TenantId).ThenByDescending(cm => cm.PlacedAt).Skip(skip).Take(pageSize).ToListAsync(),
+                ("createdby", true) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderByDescending(cm => cm.CreatedBy).ThenByDescending(cm => cm.PlacedAt).Skip(skip).Take(pageSize).ToListAsync(),
+                ("createdby", false) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderBy(cm => cm.CreatedBy).ThenByDescending(cm => cm.PlacedAt).Skip(skip).Take(pageSize).ToListAsync(),
+                ("status", true) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderByDescending(cm => cm.Hidden).ThenByDescending(cm => cm.PlacedAt).Skip(skip).Take(pageSize).ToListAsync(),
+                ("status", false) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderBy(cm => cm.Hidden).ThenByDescending(cm => cm.PlacedAt).Skip(skip).Take(pageSize).ToListAsync(),
+                ("placed", false) => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderBy(cm => cm.PlacedAt).Skip(skip).Take(pageSize).ToListAsync(),
+                _ => await db.CustomMarkers.IgnoreQueryFilters()
+                    .Where(cm => (filterTenantId == null || cm.TenantId == filterTenantId) && (term == null || cm.Title.Contains(term) || (cm.Description != null && cm.Description.Contains(term)) || cm.CreatedBy.Contains(term) || cm.TenantId.Contains(term)))
+                    .OrderByDescending(cm => cm.PlacedAt).Skip(skip).Take(pageSize).ToListAsync()
+            };
 
             // Load all referenced tenants and maps
             var tenantIds = customMarkers.Select(cm => cm.TenantId).Distinct().ToList();

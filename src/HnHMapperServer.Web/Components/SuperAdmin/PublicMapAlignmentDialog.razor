@@ -72,13 +72,13 @@
                     <MudText Typo="Typo.subtitle2" Class="mb-1">Landmasses</MudText>
                     <MudTable T="AlignmentClusterDto" Items="@_report.Clusters" Dense="true" Hover="true" Elevation="0" Outlined="true">
                         <HeaderContent>
-                            <MudTh>#</MudTh>
-                            <MudTh>Type</MudTh>
-                            <MudTh>Sources</MudTh>
-                            <MudTh>Grids</MudTh>
+                            <MudTh><MudTableSortLabel T="AlignmentClusterDto" SortBy="@(x => x.Index)">#</MudTableSortLabel></MudTh>
+                            <MudTh><MudTableSortLabel T="AlignmentClusterDto" SortBy="@(x => x.IsStandalone)">Type</MudTableSortLabel></MudTh>
+                            <MudTh><MudTableSortLabel T="AlignmentClusterDto" SortBy="@(x => x.Sources.Count)">Sources</MudTableSortLabel></MudTh>
+                            <MudTh><MudTableSortLabel T="AlignmentClusterDto" SortBy="@(x => x.GridCount)">Grids</MudTableSortLabel></MudTh>
                             <MudTh>Origin</MudTh>
-                            <MudTh>Size</MudTh>
-                            <MudTh>Confidence</MudTh>
+                            <MudTh><MudTableSortLabel T="AlignmentClusterDto" SortBy="@(x => x.Width * x.Height)">Size</MudTableSortLabel></MudTh>
+                            <MudTh><MudTableSortLabel T="AlignmentClusterDto" SortBy="@(x => x.IsStandalone ? -1.0 : x.Confidence)">Confidence</MudTableSortLabel></MudTh>
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd DataLabel="#">@context.Index</MudTd>
@@ -123,12 +123,12 @@
                         <MudExpansionPanel Text="@($"Source overlap detail ({_report.Pairs.Count} pair(s) share grids)")">
                             <MudTable T="AlignmentPairDto" Items="@_report.Pairs" Dense="true" Hover="true" Elevation="0">
                                 <HeaderContent>
-                                    <MudTh>Source A</MudTh>
-                                    <MudTh>Source B</MudTh>
-                                    <MudTh>Shared grids</MudTh>
+                                    <MudTh><MudTableSortLabel T="AlignmentPairDto" SortBy="@(x => x.SourceAName)">Source A</MudTableSortLabel></MudTh>
+                                    <MudTh><MudTableSortLabel T="AlignmentPairDto" SortBy="@(x => x.SourceBName)">Source B</MudTableSortLabel></MudTh>
+                                    <MudTh><MudTableSortLabel T="AlignmentPairDto" SortBy="@(x => x.SharedGridCount)" InitialDirection="SortDirection.Descending">Shared grids</MudTableSortLabel></MudTh>
                                     <MudTh>Offset</MudTh>
-                                    <MudTh>Agreement</MudTh>
-                                    <MudTh>Result</MudTh>
+                                    <MudTh><MudTableSortLabel T="AlignmentPairDto" SortBy="@(x => x.Confidence)">Agreement</MudTableSortLabel></MudTh>
+                                    <MudTh><MudTableSortLabel T="AlignmentPairDto" SortBy="@(x => x.Accepted)">Result</MudTableSortLabel></MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd DataLabel="Source A">@context.SourceAName</MudTd>

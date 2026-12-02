@@ -56,44 +56,39 @@ body::before {
     z-index: -1;
 }
 
-/* Glassmorphism effect - modern frosted glass UI.
-   translateZ(0) pins the surface to its own compositor layer up front; without it, any
-   child hover that promotes a layer forces a backdrop re-raster and the edges flash.
+/* Unified glassmorphism design tokens */
+:root {
+    --glass-surface: rgba(255, 255, 255, 0.78);
+    --glass-surface-subtle: rgba(255, 255, 255, 0.48);
+    --glass-chrome: rgba(255, 255, 255, 0.68);
+    --glass-elevated: rgba(255, 255, 255, 0.90);
+    --glass-border: rgba(255, 255, 255, 0.6);
+    --glass-hairline: rgba(44, 62, 80, 0.09);
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+}
 
-   The blur itself lives on an OVERSIZED ::before (inset: -60px) clipped by the element
-   (overflow: hidden), NOT on the element. Chromium's backdrop-filter can only sample
-   pixels inside the filtered element's own bounds, so on the element itself the last
-   ~blur-radius band at each edge is dominated by whatever single row of content sits at
-   the boundary — as content moves even 1px, that band swings ("white bar appearing and
-   disappearing at the bottom edge", crbug 40040614 / 41471914; Chrome 129's mirror
-   edge-mode only softened it). With the oversized pseudo the sampling edge sits 60px
-   outside the visible clip, where its artifacts can't be seen. */
+/* Static page glass cards: body::before is already blurred 20px, so plain translucent fill
+   + specular top highlight + hairline avoids redundant GPU blur layers and edge flashing. */
 .glass-morphism {
-    background: rgba(255, 255, 255, 0.55) !important;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-    transform: translateZ(0);
+    background: var(--glass-surface) !important;
+    border: 1px solid var(--glass-hairline);
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08), var(--glass-highlight);
     position: relative;
-    overflow: hidden;
 }
 
-.glass-morphism::before {
-    content: '';
-    position: absolute;
-    inset: -60px;
-    z-index: -1;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    pointer-events: none;
+/* Nested glass elements inside a glass card downgrade cleanly to a subtle tint */
+.glass-morphism .glass-morphism {
+    background: var(--glass-surface-subtle) !important;
+    box-shadow: none;
 }
 
+/* Balanced 3-zone frosted AppBar (real backdrop-filter since page/map content scrolls under it) */
 .glass-appbar {
-    background: rgba(255, 255, 255, 0.65) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+    background: var(--glass-chrome) !important;
+    border-bottom: 1px solid rgba(44, 62, 80, 0.11);
+    box-shadow: 0 2px 16px rgba(15, 23, 42, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.65);
     transform: translateZ(0);
-    position: relative;
-    overflow: hidden;
+    clip-path: inset(0);
 }
 
 .glass-appbar::before {
@@ -101,9 +96,123 @@ body::before {
     position: absolute;
     inset: -60px;
     z-index: -1;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
     pointer-events: none;
+}
+
+.glass-appbar .appbar-brand {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 10px;
+    text-decoration: none;
+    color: #2c3e50;
+    transition: background-color 0.15s ease;
+    flex-shrink: 0;
+}
+
+.glass-appbar .appbar-brand:hover {
+    background-color: rgba(255, 255, 255, 0.55);
+}
+
+.glass-appbar .appbar-brand-text {
+    font-weight: 700 !important;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+}
+
+.glass-appbar .appbar-tenant-pill .mud-button-root {
+    background-color: rgba(255, 255, 255, 0.56) !important;
+    border: 1px solid rgba(44, 62, 80, 0.12) !important;
+    border-radius: 20px !important;
+    padding: 4px 12px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    text-transform: none !important;
+    font-weight: 500;
+    max-width: 220px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.glass-appbar .appbar-tenant-pill .mud-button-root:hover {
+    background-color: rgba(255, 255, 255, 0.84) !important;
+    border-color: rgba(30, 136, 229, 0.3) !important;
+}
+
+.glass-appbar .appbar-nav-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.glass-appbar .appbar-nav-group .mud-button-root {
+    border-radius: 10px;
+    padding: 6px 12px;
+    text-transform: none;
+    font-weight: 500;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.glass-appbar .appbar-nav-group .mud-button-root:hover {
+    background-color: rgba(255, 255, 255, 0.52);
+}
+
+.glass-appbar .appbar-nav-divider {
+    display: inline-block;
+    width: 1px;
+    height: 22px;
+    background: rgba(44, 62, 80, 0.16);
+    margin: 0 6px;
+}
+
+.glass-appbar .nav-active {
+    background-color: rgba(255, 255, 255, 0.80) !important;
+    color: #1565c0 !important;
+    font-weight: 600 !important;
+    border: 1px solid rgba(30, 136, 229, 0.28) !important;
+    box-shadow: 0 1px 5px rgba(30, 136, 229, 0.14), inset 0 -2px 0 #1E88E5 !important;
+    border-radius: 10px;
+}
+
+.glass-appbar .nav-active .mud-icon-root {
+    color: #1565c0 !important;
+}
+
+.glass-appbar .appbar-utility-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* Scoped frosted glass circles on AppBar utility icons (Bell + Account only) */
+.glass-appbar .appbar-utility-group .mud-icon-button {
+    background-color: rgba(255, 255, 255, 0.56) !important;
+    border: 1px solid rgba(255, 255, 255, 0.72) !important;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    color: #2c3e50 !important;
+}
+
+.glass-appbar .appbar-utility-group .mud-icon-button:hover {
+    background-color: rgba(255, 255, 255, 0.88) !important;
+    border-color: rgba(30, 136, 229, 0.28) !important;
+}
+
+@media (max-width: 959px) {
+    .glass-appbar .appbar-nav-group .mud-button-root {
+        min-width: 40px;
+        padding: 6px 8px;
+    }
+
+    .glass-appbar .appbar-nav-group .mud-button-icon-start {
+        margin-inline-end: 0 !important;
+    }
+
+    .glass-appbar .appbar-brand-text {
+        font-size: 1rem !important;
+    }
 }
 
 /* Global container styling - containers are transparent to show background */
@@ -111,135 +220,93 @@ body::before {
     background-color: transparent !important;
 }
 
-/* Page-level headlines that sit directly on the background image (Admin Panel,
-   SuperAdmin Panel, Cookbook title row) get their own glass pill — bare #2c3e50
-   text disappears over the dark regions of the artwork. Plain translucent fill,
-   no backdrop-filter: body::before is already blurred and nothing scrolls
-   beneath these, so the extra blur (and its compositing pitfalls) buys nothing.
-   inline-flex is !important to beat MudStack's display:flex so the pill hugs
-   its content instead of spanning the container. */
+/* Page-level headlines that sit directly on the background image */
 .page-title {
     display: inline-flex !important;
     align-items: center;
-    background: rgba(255, 255, 255, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+    background: var(--glass-surface);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08), var(--glass-highlight);
     border-radius: 16px;
     padding: 10px 20px;
 }
 
 /* ============================================================================
    COMPREHENSIVE GLASSMORPHISM DESIGN SYSTEM
-   Auto-applies glass effect to all components across the application
+   Static page cards use clean translucent surfaces (body::before is pre-blurred);
+   floating chrome (AppBar, Map drawer, Dialogs, Popovers, Snackbars) uses real blur.
    ============================================================================ */
 
-/* Context-based Auto-Styling - Auth Pages */
+/* Context-based Auto-Styling - Auth, Admin, SuperAdmin Panels */
 .auth-page .mud-paper,
-.auth-page .mud-card {
-    background-color: rgba(255, 255, 255, 0.80) !important; /* Increased from 0.55 for better text readability */
-    backdrop-filter: blur(20px); /* Increased from 18px to match buttons */
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.3); /* Strengthened from 0.18 */
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-    color: #424242 !important; /* Dark text for readability */
-}
-
-.auth-page .mud-alert {
-    background-color: rgba(255, 255, 255, 0.75) !important; /* Increased from 0.5 */
-    backdrop-filter: blur(18px); /* Increased from 15px */
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.3); /* Strengthened from 0.2 */
-    color: #424242 !important; /* Dark text for readability */
-}
-
-/* Context-based Auto-Styling - Admin Panel */
+.auth-page .mud-card,
 .admin-panel .mud-paper,
-.admin-panel .mud-card {
-    background-color: rgba(255, 255, 255, 0.80) !important; /* Increased from 0.55 for better text readability */
-    backdrop-filter: blur(20px); /* Increased from 18px to match buttons */
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.3); /* Strengthened from 0.18 */
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-    color: #424242 !important; /* Dark text for readability */
-}
-
-.admin-panel .mud-alert {
-    background-color: rgba(255, 255, 255, 0.75) !important; /* Increased from 0.5 */
-    backdrop-filter: blur(18px); /* Increased from 15px */
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.3); /* Strengthened from 0.2 */
-    color: #424242 !important; /* Dark text for readability */
-}
-
-/* Context-based Auto-Styling - SuperAdmin Panel */
+.admin-panel .mud-card,
 .superadmin-panel .mud-paper,
 .superadmin-panel .mud-card {
-    background-color: rgba(255, 255, 255, 0.80) !important; /* Increased from 0.55 for better text readability */
-    backdrop-filter: blur(20px); /* Increased from 18px to match buttons */
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.3); /* Strengthened from 0.18 */
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-    color: #424242 !important; /* Dark text for readability */
+    background-color: var(--glass-surface) !important;
+    border: 1px solid var(--glass-hairline);
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08), var(--glass-highlight);
+    color: #2c3e50 !important;
 }
 
+/* Nested papers inside papers stay clean and light without double shadows */
+.admin-panel .mud-paper .mud-paper,
+.superadmin-panel .mud-paper .mud-paper,
+.auth-page .mud-card .mud-paper {
+    background-color: var(--glass-surface-subtle) !important;
+    box-shadow: none;
+}
+
+.auth-page .mud-alert,
+.admin-panel .mud-alert,
 .superadmin-panel .mud-alert {
-    background-color: rgba(255, 255, 255, 0.75) !important; /* Increased from 0.5 */
-    backdrop-filter: blur(18px); /* Increased from 15px */
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.3); /* Strengthened from 0.2 */
-    color: #424242 !important; /* Dark text for readability */
+    background-color: rgba(255, 255, 255, 0.82) !important;
+    border: 1px solid var(--glass-hairline);
+    color: #2c3e50 !important;
 }
 
-/* Context-based Auto-Styling - Map View */
+/* Context-based Auto-Styling - Map View (floats over live Leaflet canvas) */
 .map-view .mud-paper,
 .map-view .mud-card {
-    background-color: rgba(255, 255, 255, 0.75) !important; /* Increased from 0.6 for better text readability */
-    backdrop-filter: blur(20px); /* Increased from 18px to match buttons */
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.3); /* Strengthened from 0.18 */
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-    color: #424242 !important; /* Dark text for readability */
+    background-color: var(--glass-surface) !important;
+    border: 1px solid var(--glass-hairline);
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.10), var(--glass-highlight);
+    color: #2c3e50 !important;
 }
 
-/* Global Dialog Glassmorphism */
+/* Global Dialog Glassmorphism — single elevated blur on surface, transparent content */
 .mud-dialog .mud-dialog-content {
-    background-color: rgba(255, 255, 255, 0.6) !important;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background-color: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 
 .mud-dialog-surface {
-    background-color: rgba(255, 255, 255, 0.6) !important;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.15);
+    background-color: var(--glass-elevated) !important;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 16px 48px rgba(15, 23, 42, 0.22), var(--glass-highlight);
 }
 
-/* Global Drawer Glassmorphism */
+/* Global Drawer Glassmorphism — single blur layer on drawer root (no nested blur inside) */
 .mud-drawer {
-    background-color: rgba(255, 255, 255, 0.55) !important;
-    backdrop-filter: blur(15px);
-    -webkit-backdrop-filter: blur(15px);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background-color: rgba(255, 255, 255, 0.72) !important;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border-left: 1px solid rgba(44, 62, 80, 0.12);
+    box-shadow: -4px 0 24px rgba(15, 23, 42, 0.12), var(--glass-highlight);
 }
 
 .mud-drawer-content {
     background-color: transparent !important;
 }
 
-/* MudPaper inside MudDrawer - force glassmorphism with high specificity */
+/* Inner papers inside drawer use clean translucent tint without nested backdrop-filter */
 .mud-drawer .mud-paper,
 .mud-drawer-content .mud-paper,
-.map-sidebar .mud-paper {
-    background-color: rgba(255, 255, 255, 0.75) !important; /* Increased from 0.6 for better text readability */
-    backdrop-filter: blur(20px) !important; /* Increased from 18px to match buttons */
-    -webkit-backdrop-filter: blur(20px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.3) !important; /* Strengthened from 0.18 */
-    color: #424242 !important; /* Dark text for readability */
-}
-
-/* Override MudBlazor elevation backgrounds in drawers */
+.map-sidebar .mud-paper,
 .mud-drawer .mud-elevation-0,
 .mud-drawer .mud-elevation-1,
 .mud-drawer .mud-elevation-2,
@@ -248,13 +315,14 @@ body::before {
 .mud-drawer .mud-paper.mud-elevation-1,
 .mud-drawer .mud-paper.mud-elevation-2,
 .mud-drawer .mud-paper.mud-elevation-3 {
-    background-color: rgba(255, 255, 255, 0.75) !important; /* Increased from 0.6 for better text readability */
-    backdrop-filter: blur(20px) !important; /* Increased from 18px to match buttons */
-    -webkit-backdrop-filter: blur(20px) !important;
-    color: #424242 !important; /* Dark text for readability */
+    background-color: rgba(255, 255, 255, 0.62) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--glass-hairline) !important;
+    color: #2c3e50 !important;
 }
 
-/* Global Tab Panel Glassmorphism - Multiple selectors */
+/* Global Tab Panel Glassmorphism */
 .mud-tabs-panels {
     background-color: transparent !important;
     padding: 0 !important;
@@ -263,10 +331,8 @@ body::before {
 .mud-tabs-toolbar,
 .mud-tabs-toolbar-wrapper,
 div[class*="mud-tabs-toolbar"] {
-    background-color: rgba(255, 255, 255, 0.85) !important;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3) !important;
+    background-color: rgba(255, 255, 255, 0.84) !important;
+    border-bottom: 1px solid var(--glass-hairline) !important;
 }
 
 .mud-tabs-toolbar-content,
@@ -281,12 +347,16 @@ div[class*="mud-tabs-toolbar"] {
     background-color: transparent !important;
 }
 
-/* Global DataGrid/Table Glassmorphism */
+/* Global DataGrid/Table Glassmorphism & Sticky Header Fix */
 .admin-panel .mud-table,
 .superadmin-panel .mud-table,
 .auth-page .mud-table,
 .map-view .mud-table {
     background-color: transparent !important;
+}
+
+.mud-table-container {
+    overflow-x: auto;
 }
 
 .admin-panel .mud-table-container,
@@ -311,14 +381,36 @@ div[class*="mud-tabs-toolbar"] {
 .superadmin-panel .mud-table-cell,
 .auth-page .mud-table-cell,
 .map-view .mud-table-cell {
-    background-color: rgba(255, 255, 255, 0.1) !important;
+    background-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Crisp header background & opaque sticky header so scrolled rows never bleed through */
+.mud-table thead .mud-table-cell,
+.mud-table-head .mud-table-cell {
+    background-color: rgba(244, 247, 250, 0.88) !important;
+    border-bottom: 1px solid rgba(44, 62, 80, 0.14) !important;
+}
+
+.mud-table.mud-table-sticky-header .mud-table-head .mud-table-cell,
+.mud-table.mud-table-sticky-header thead th {
+    background-color: #f3f6f9 !important;
+    z-index: 3;
+}
+
+.mud-table-sort-label {
+    cursor: pointer;
+    user-select: none;
+}
+
+.mud-table-sort-label:hover {
+    color: #1565c0 !important;
 }
 
 .admin-panel .mud-table-row:hover .mud-table-cell,
 .superadmin-panel .mud-table-row:hover .mud-table-cell,
 .auth-page .mud-table-row:hover .mud-table-cell,
 .map-view .mud-table-row:hover .mud-table-cell {
-    background-color: rgba(255, 255, 255, 0.2) !important;
+    background-color: rgba(30, 136, 229, 0.06) !important;
 }
 
 /* MudDataGrid Glassmorphism */
@@ -333,32 +425,22 @@ div[class*="mud-tabs-toolbar"] {
 .superadmin-panel .mud-datagrid-header,
 .auth-page .mud-datagrid-header,
 .map-view .mud-datagrid-header {
-    background-color: rgba(255, 255, 255, 0.3) !important;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background-color: rgba(244, 247, 250, 0.90) !important;
 }
 
-/* Global Popover/Menu Glassmorphism */
+/* Global Popover/Menu/Picker Glassmorphism — elevated opacity so text never bleeds through */
 .mud-popover-paper,
-.mud-menu-paper {
-    background-color: rgba(255, 255, 255, 0.7) !important;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
-}
-
-/* Picker/Date Components Glassmorphism */
+.mud-menu-paper,
 .mud-picker-paper {
-    background-color: rgba(255, 255, 255, 0.7) !important;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+    background-color: var(--glass-elevated) !important;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 10px 32px rgba(15, 23, 42, 0.16), var(--glass-highlight);
 }
 
 /* ============================================
-   MUDLIST & MUDLISTITEM - Enhanced Readability
+   MUDLIST & MUDLISTITEM - Enhanced Readability (no nested blur)
    ============================================ */
 
 /* List container */
@@ -366,31 +448,31 @@ div[class*="mud-tabs-toolbar"] {
     background-color: transparent !important;
 }
 
-/* List items - high opacity for text readability */
+/* List items - crisp translucent tint without per-item GPU blur layers */
 .mud-list-item,
 .mud-list-item-clickable,
 .mud-list-item-button {
-    background-color: rgba(255, 255, 255, 0.75) !important;
-    backdrop-filter: blur(18px) !important;
-    -webkit-backdrop-filter: blur(18px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.3) !important;
+    background-color: rgba(255, 255, 255, 0.68) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--glass-hairline) !important;
     margin-bottom: 4px !important;
-    border-radius: 4px !important;
-    color: #424242 !important; /* Dark text for readability */
+    border-radius: 6px !important;
+    color: #2c3e50 !important;
 }
 
 /* List item hover state */
 .mud-list-item:hover,
 .mud-list-item-clickable:hover,
 .mud-list-item-button:hover {
-    background-color: rgba(255, 255, 255, 0.85) !important;
-    border-color: rgba(255, 255, 255, 0.4) !important;
+    background-color: rgba(255, 255, 255, 0.90) !important;
+    border-color: rgba(30, 136, 229, 0.25) !important;
 }
 
 /* List item text/content */
 .mud-list-item-text,
 .mud-list-item-content {
-    color: #424242 !important; /* Dark text for readability */
+    color: #2c3e50 !important;
 }
 
 /* List item avatar/icon container */
@@ -402,11 +484,23 @@ div[class*="mud-tabs-toolbar"] {
 /* Selected list item */
 .mud-list-item.mud-selected,
 .mud-list-item-clickable.mud-selected {
-    background-color: rgba(255, 255, 255, 0.9) !important;
-    border-color: rgba(100, 181, 246, 0.6) !important; /* Primary color border */
+    background-color: rgba(255, 255, 255, 0.94) !important;
+    border-color: rgba(30, 136, 229, 0.6) !important;
 }
 
-/* Snackbar Glassmorphism - Override all severity colors */
+/* My character highlight row in map Players panel */
+.mud-list-item.my-character-row,
+.mud-list-item-clickable.my-character-row {
+    background-color: rgba(255, 243, 205, 0.88) !important;
+    border-color: rgba(245, 158, 11, 0.55) !important;
+}
+
+.mud-list-item.my-character-row:hover,
+.mud-list-item-clickable.my-character-row:hover {
+    background-color: rgba(255, 238, 186, 0.95) !important;
+}
+
+/* Snackbar Glassmorphism - Clean light glass with clear semantic left accent & icon color */
 .mud-snackbar,
 .mud-snackbar.mud-snackbar-default,
 .mud-snackbar.mud-snackbar-normal,
@@ -419,23 +513,63 @@ div[class*="mud-tabs-toolbar"] {
 .mud-alert-snackbar-warning,
 .mud-alert-snackbar-error {
     background-color: rgba(255, 255, 255, 0.95) !important;
-    backdrop-filter: blur(25px) !important;
-    -webkit-backdrop-filter: blur(25px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.4) !important;
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.2) !important;
-    color: #424242 !important; /* Dark text for readability */
+    backdrop-filter: blur(16px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+    border: 1px solid rgba(44, 62, 80, 0.14) !important;
+    border-left-width: 4px !important;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18) !important;
+    color: #2c3e50 !important;
 }
 
-/* Override snackbar text and icon colors */
+.mud-snackbar.mud-snackbar-success,
+.mud-alert-snackbar-success {
+    border-left-color: #2e7d32 !important;
+}
+
+.mud-snackbar.mud-snackbar-error,
+.mud-alert-snackbar-error {
+    border-left-color: #d32f2f !important;
+}
+
+.mud-snackbar.mud-snackbar-warning,
+.mud-alert-snackbar-warning {
+    border-left-color: #ed6c02 !important;
+}
+
+.mud-snackbar.mud-snackbar-info,
+.mud-alert-snackbar-info {
+    border-left-color: #0288d1 !important;
+}
+
 .mud-snackbar-content-message,
-.mud-snackbar .mud-snackbar-content-message,
-.mud-snackbar .mud-icon,
-.mud-snackbar-success .mud-icon,
-.mud-snackbar-error .mud-icon,
-.mud-snackbar-warning .mud-icon,
-.mud-snackbar-info .mud-icon {
+.mud-snackbar .mud-snackbar-content-message {
     background-color: transparent !important;
-    color: #424242 !important; /* Dark text and icons */
+    color: #2c3e50 !important;
+}
+
+.mud-snackbar .mud-icon {
+    background-color: transparent !important;
+    color: #424242 !important;
+}
+
+.mud-snackbar.mud-snackbar-success .mud-icon,
+.mud-alert-snackbar-success .mud-icon {
+    color: #2e7d32 !important;
+}
+
+.mud-snackbar.mud-snackbar-error .mud-icon,
+.mud-alert-snackbar-error .mud-icon {
+    color: #d32f2f !important;
+}
+
+.mud-snackbar.mud-snackbar-warning .mud-icon,
+.mud-alert-snackbar-warning .mud-icon {
+    color: #ed6c02 !important;
+}
+
+.mud-snackbar.mud-snackbar-info .mud-icon,
+.mud-alert-snackbar-info .mud-icon {
+    color: #0288d1 !important;
 }
 
 /* Form Field Enhancement */
@@ -454,68 +588,148 @@ div[class*="mud-tabs-toolbar"] {
     background-color: rgba(255, 255, 255, 0.2) !important;
 }
 
-/* Chip Enhancement - Override all MudBlazor chip colors */
+/* Chip Enhancement - Preserve semantic color distinction with crisp light-glass tints */
 .mud-chip.mud-chip-filled,
-.mud-chip.mud-chip-color-default,
-.mud-chip.mud-chip-color-primary,
-.mud-chip.mud-chip-color-secondary,
-.mud-chip.mud-chip-color-tertiary,
-.mud-chip.mud-chip-color-success,
-.mud-chip.mud-chip-color-warning,
-.mud-chip.mud-chip-color-error,
-.mud-chip.mud-chip-color-info,
-.mud-chip.mud-chip-color-dark {
-    background-color: rgba(255, 255, 255, 0.85) !important;
-    backdrop-filter: blur(15px) !important;
-    -webkit-backdrop-filter: blur(15px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.3) !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
-    color: #424242 !important; /* Dark text for readability */
+.mud-chip.mud-chip-color-default {
+    background-color: rgba(255, 255, 255, 0.88) !important;
+    border: 1px solid rgba(44, 62, 80, 0.16) !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08) !important;
+    color: #2c3e50 !important;
 }
 
-/* Override chip text color to be dark */
-.mud-chip .mud-chip-content,
-.mud-chip.mud-chip-filled .mud-chip-content,
-.mud-chip.mud-chip-color-success .mud-chip-content,
-.mud-chip.mud-chip-color-error .mud-chip-content,
-.mud-chip.mud-chip-color-warning .mud-chip-content,
-.mud-chip.mud-chip-color-info .mud-chip-content {
+.mud-chip.mud-chip-filled.mud-chip-color-primary,
+.mud-chip.mud-chip-color-primary:not(.mud-chip-text) {
+    background-color: rgba(227, 242, 253, 0.94) !important;
+    border: 1px solid rgba(25, 118, 210, 0.4) !important;
+    color: #0d47a1 !important;
+}
+
+.mud-chip.mud-chip-filled.mud-chip-color-secondary,
+.mud-chip.mud-chip-color-secondary:not(.mud-chip-text) {
+    background-color: rgba(232, 245, 233, 0.94) !important;
+    border: 1px solid rgba(46, 125, 50, 0.4) !important;
+    color: #1b5e20 !important;
+}
+
+.mud-chip.mud-chip-filled.mud-chip-color-success,
+.mud-chip.mud-chip-color-success:not(.mud-chip-text) {
+    background-color: rgba(220, 244, 224, 0.95) !important;
+    border: 1px solid rgba(46, 125, 50, 0.45) !important;
+    color: #1b5e20 !important;
+}
+
+.mud-chip.mud-chip-filled.mud-chip-color-warning,
+.mud-chip.mud-chip-color-warning:not(.mud-chip-text) {
+    background-color: rgba(255, 243, 224, 0.95) !important;
+    border: 1px solid rgba(237, 108, 2, 0.45) !important;
+    color: #8a4300 !important;
+}
+
+.mud-chip.mud-chip-filled.mud-chip-color-error,
+.mud-chip.mud-chip-color-error:not(.mud-chip-text) {
+    background-color: rgba(255, 235, 238, 0.95) !important;
+    border: 1px solid rgba(211, 47, 47, 0.45) !important;
+    color: #b71c1c !important;
+}
+
+.mud-chip.mud-chip-filled.mud-chip-color-info,
+.mud-chip.mud-chip-color-info:not(.mud-chip-text) {
+    background-color: rgba(225, 245, 254, 0.95) !important;
+    border: 1px solid rgba(2, 136, 209, 0.45) !important;
+    color: #01579b !important;
+}
+
+.mud-chip.mud-chip-filled.mud-chip-color-tertiary,
+.mud-chip.mud-chip-color-tertiary:not(.mud-chip-text) {
+    background-color: rgba(255, 248, 225, 0.95) !important;
+    border: 1px solid rgba(199, 119, 0, 0.45) !important;
+    color: #7c4a00 !important;
+}
+
+.mud-chip .mud-chip-content {
     background-color: transparent !important;
-    color: #424242 !important; /* Dark text */
+    color: inherit !important;
 }
 
 /* ============================================
-   BUTTON GLASSMORPHISM - Enhanced Readability
+   BUTTON GLASSMORPHISM - Enhanced Readability & Semantic Colors
    No backdrop-filter on buttons: they animate transform on hover, and a
    backdrop-filter element whose transform changes re-samples its backdrop
    every frame — inside glass containers this renders as white flashes.
-   The translucent white fills alone read the same over the pre-blurred
-   page background.
    ============================================ */
 
-/* Filled Buttons - Primary, Secondary, Tertiary, etc. */
+/* Filled Buttons - Default frosted glass + distinct semantic colors */
 .mud-button-filled,
-.mud-button.mud-button-filled,
-.mud-button-filled.mud-button-filled-primary,
+.mud-button.mud-button-filled {
+    background-color: rgba(255, 255, 255, 0.88) !important;
+    border: 1px solid rgba(44, 62, 80, 0.16) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important;
+    color: #2c3e50 !important;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, border-color 0.18s ease !important;
+}
+
+.mud-button-filled.mud-button-filled-primary {
+    background-color: #1e88e5 !important;
+    border-color: #1565c0 !important;
+    color: #ffffff !important;
+}
+
+.mud-button-filled.mud-button-filled-primary:hover {
+    background-color: #1976d2 !important;
+}
+
 .mud-button-filled.mud-button-filled-secondary,
-.mud-button-filled.mud-button-filled-tertiary,
-.mud-button-filled.mud-button-filled-success,
-.mud-button-filled.mud-button-filled-error,
+.mud-button-filled.mud-button-filled-success {
+    background-color: #2e7d32 !important;
+    border-color: #1b5e20 !important;
+    color: #ffffff !important;
+}
+
+.mud-button-filled.mud-button-filled-secondary:hover,
+.mud-button-filled.mud-button-filled-success:hover {
+    background-color: #256628 !important;
+}
+
+.mud-button-filled.mud-button-filled-error {
+    background-color: #d32f2f !important;
+    border-color: #b71c1c !important;
+    color: #ffffff !important;
+}
+
+.mud-button-filled.mud-button-filled-error:hover {
+    background-color: #c62828 !important;
+}
+
 .mud-button-filled.mud-button-filled-warning,
+.mud-button-filled.mud-button-filled-tertiary {
+    background-color: #ed6c02 !important;
+    border-color: #c75b00 !important;
+    color: #ffffff !important;
+}
+
+.mud-button-filled.mud-button-filled-warning:hover,
+.mud-button-filled.mud-button-filled-tertiary:hover {
+    background-color: #d96200 !important;
+}
+
 .mud-button-filled.mud-button-filled-info {
-    background-color: rgba(255, 255, 255, 0.85) !important;
-    border: 1px solid rgba(255, 255, 255, 0.4) !important;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-    color: #424242 !important; /* Dark text for readability */
-    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8) !important;
-    transition: all 0.2s ease-in-out !important;
+    background-color: #0288d1 !important;
+    border-color: #0277bd !important;
+    color: #ffffff !important;
+}
+
+.mud-button-filled.mud-button-filled-info:hover {
+    background-color: #0277bd !important;
 }
 
 .mud-button-filled:hover,
 .mud-button.mud-button-filled:hover {
-    background-color: rgba(255, 255, 255, 0.95) !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2) !important;
-    transform: translateY(-2px) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2) !important;
+    transform: translateY(-1px) !important;
+}
+
+.mud-button-filled.mud-button-filled-default:hover {
+    background-color: rgba(255, 255, 255, 0.96) !important;
 }
 
 /* Outlined Buttons - Enhanced visibility */
@@ -528,101 +742,96 @@ div[class*="mud-tabs-toolbar"] {
 .mud-button-outlined.mud-button-outlined-warning,
 .mud-button-outlined.mud-button-outlined-info,
 .mud-button-outlined.mud-button-outlined-default {
-    background-color: rgba(255, 255, 255, 0.75) !important;
-    border: 2px solid rgba(100, 181, 246, 0.6) !important; /* Thicker border for visibility */
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12) !important;
-    color: #424242 !important; /* Dark text */
-    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8) !important;
-    transition: all 0.2s ease-in-out !important;
+    background-color: rgba(255, 255, 255, 0.8) !important;
+    border: 1.5px solid rgba(30, 136, 229, 0.55) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+    color: #2c3e50 !important;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, border-color 0.18s ease !important;
+}
+
+.mud-button-outlined.mud-button-outlined-default {
+    border-color: rgba(44, 62, 80, 0.28) !important;
 }
 
 .mud-button-outlined.mud-button-outlined-error {
-    border-color: rgba(244, 67, 54, 0.6) !important;
+    border-color: rgba(211, 47, 47, 0.6) !important;
+    color: #b71c1c !important;
 }
 
-.mud-button-outlined.mud-button-outlined-success {
-    border-color: rgba(129, 199, 132, 0.6) !important;
+.mud-button-outlined.mud-button-outlined-success,
+.mud-button-outlined.mud-button-outlined-secondary {
+    border-color: rgba(46, 125, 50, 0.55) !important;
+    color: #1b5e20 !important;
 }
 
 .mud-button-outlined.mud-button-outlined-warning {
-    border-color: rgba(255, 183, 77, 0.6) !important;
+    border-color: rgba(237, 108, 2, 0.6) !important;
+    color: #8a4300 !important;
 }
 
-.mud-button-outlined.mud-button-outlined-secondary {
-    border-color: rgba(129, 199, 132, 0.6) !important;
+.mud-button-outlined.mud-button-outlined-info {
+    border-color: rgba(2, 136, 209, 0.55) !important;
+    color: #01579b !important;
 }
 
 .mud-button-outlined:hover,
 .mud-button.mud-button-outlined:hover {
-    background-color: rgba(255, 255, 255, 0.9) !important;
-    box-shadow: 0 5px 16px rgba(0, 0, 0, 0.18) !important;
-    transform: translateY(-2px) !important;
+    background-color: rgba(255, 255, 255, 0.95) !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14) !important;
+    transform: translateY(-1px) !important;
 }
 
 /* Text Buttons - Subtle background on hover */
 .mud-button-text,
 .mud-button.mud-button-text {
     background-color: transparent !important;
-    color: #424242 !important;
-    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8) !important;
-    transition: all 0.2s ease-in-out !important;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.mud-button-text.mud-button-text-default {
+    color: #2c3e50 !important;
 }
 
 .mud-button-text:hover,
 .mud-button.mud-button-text:hover {
-    background-color: rgba(255, 255, 255, 0.5) !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+    background-color: rgba(44, 62, 80, 0.08) !important;
 }
 
-/* Icon Buttons - Glass background for visibility */
+/* Icon Buttons - Preserve semantic and component icon colors, subtle hover surface */
 .mud-icon-button,
 .mud-button.mud-icon-button {
-    background-color: rgba(255, 255, 255, 0.7) !important;
-    border: 1px solid rgba(255, 255, 255, 0.3) !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
-    color: #424242 !important;
-    transition: all 0.2s ease-in-out !important;
+    transition: background-color 0.16s ease, transform 0.16s ease !important;
 }
 
 .mud-icon-button:hover,
 .mud-button.mud-icon-button:hover {
-    background-color: rgba(255, 255, 255, 0.9) !important;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-    scale: 1.05 !important;
+    background-color: rgba(44, 62, 80, 0.08) !important;
 }
 
-/* Exclude switches from icon button glassmorphism to prevent oversizing */
+/* Exclude switches from icon button hover */
 .mud-icon-button.mud-switch-base,
-.mud-button.mud-icon-button.mud-switch-base {
-    background-color: transparent !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: none !important;
-    box-shadow: none !important;
-}
-
+.mud-button.mud-icon-button.mud-switch-base,
 .mud-icon-button.mud-switch-base:hover,
 .mud-button.mud-icon-button.mud-switch-base:hover {
     background-color: transparent !important;
     box-shadow: none !important;
-    scale: none !important;
 }
 
 /* FAB (Floating Action Button) - Enhanced glassmorphism */
 .mud-fab,
 .mud-button.mud-fab {
-    background-color: rgba(255, 255, 255, 0.85) !important;
-    border: 1px solid rgba(255, 255, 255, 0.4) !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2) !important;
-    color: #424242 !important;
-    transition: all 0.2s ease-in-out !important;
+    background-color: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid rgba(44, 62, 80, 0.16) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22) !important;
+    color: #2c3e50 !important;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease !important;
 }
 
 .mud-fab:hover,
 .mud-button.mud-fab:hover {
-    background-color: rgba(255, 255, 255, 0.95) !important;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25) !important;
-    transform: translateY(-3px) scale(1.05) !important;
+    background-color: #ffffff !important;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28) !important;
+    transform: translateY(-2px) !important;
 }
 
 /* Disabled Buttons - Lower opacity */
@@ -630,10 +839,9 @@ div[class*="mud-tabs-toolbar"] {
 .mud-button.mud-disabled,
 .mud-icon-button:disabled,
 .mud-icon-button.mud-disabled {
-    background-color: rgba(255, 255, 255, 0.4) !important;
-    color: rgba(66, 66, 66, 0.4) !important;
-    border-color: rgba(255, 255, 255, 0.2) !important;
+    opacity: 0.48 !important;
     box-shadow: none !important;
+    transform: none !important;
     cursor: not-allowed !important;
 }
 
@@ -659,14 +867,14 @@ div[class*="mud-tabs-toolbar"] {
     box-shadow: none !important;
 }
 
-/* Reduce glassmorphism on mode buttons to blend with drawer paper */
+/* Mode buttons blend cleanly with drawer glass (no nested blur) */
 .map-sidebar .drawer-header .mode-button.mud-button-filled,
 .map-sidebar .drawer-header .mode-button.mud-button-outlined {
-    background-color: rgba(255, 255, 255, 0.3) !important;
-    backdrop-filter: blur(10px) !important;
-    -webkit-backdrop-filter: blur(10px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.4) !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+    background-color: rgba(255, 255, 255, 0.52) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid rgba(44, 62, 80, 0.12) !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06) !important;
 }
 
 /* Filled (active) mode button - more prominent */

@@ -76,8 +76,8 @@ public class AccountOverviewService : IAccountOverviewService
         var tenantId = string.IsNullOrWhiteSpace(query.TenantId) ? null : query.TenantId.Trim();
         var skip = (page - 1) * pageSize;
 
-        // The same predicate twice (count + page): a query composed from a shared IQueryable cannot be precompiled.
-        var total = await _db.Users
+        // One static query (precompilable for Native AOT), then sort + page in memory so runtime sort works safely.
+        var matchingUsers = await _db.Users
             .Where(u => (term == null
                          || (u.NormalizedUserName != null && u.NormalizedUserName.Contains(term))
                          || (u.DiscordName != null && u.DiscordName.ToUpper().Contains(term)))
@@ -91,27 +91,28 @@ public class AccountOverviewService : IAccountOverviewService
                             && tu.TenantId == tenantId
                             && tu.JoinedAt != DateTime.MinValue
                             && _db.Tenants.Any(t => t.Id == tu.TenantId && t.IsActive))))
-            .CountAsync(ct);
+            .ToListAsync(ct);
 
-        var pageUsers = await _db.Users
-            .Where(u => (term == null
-                         || (u.NormalizedUserName != null && u.NormalizedUserName.Contains(term))
-                         || (u.DiscordName != null && u.DiscordName.ToUpper().Contains(term)))
-                        && (source == null || u.RegistrationSource == source)
-                        && (!passwordOnly || u.PasswordHash != null)
-                        && (loginProvider == null || _db.UserLogins.Any(l => l.UserId == u.Id && l.LoginProvider == loginProvider))
-                        && (!noTenant || !_db.TenantUsers.Any(tu => tu.UserId == u.Id
-                            && tu.JoinedAt != DateTime.MinValue
-                            && _db.Tenants.Any(t => t.Id == tu.TenantId && t.IsActive)))
-                        && (tenantId == null || _db.TenantUsers.Any(tu => tu.UserId == u.Id
-                            && tu.TenantId == tenantId
-                            && tu.JoinedAt != DateTime.MinValue
-                            && _db.Tenants.Any(t => t.Id == tu.TenantId && t.IsActive))))
-            .OrderByDescending(u => u.CreatedAt)
-            .ThenBy(u => u.UserName)
+        var total = matchingUsers.Count;
+
+        var sortedUsers = (query.SortBy?.ToLowerInvariant()) switch
+        {
+            "username" => query.SortDesc
+                ? matchingUsers.OrderByDescending(u => u.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                : matchingUsers.OrderBy(u => u.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase),
+            "lastlogin" => query.SortDesc
+                ? matchingUsers.OrderByDescending(u => u.LastLoginAt ?? DateTime.MinValue).ThenBy(u => u.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                : matchingUsers.OrderBy(u => u.LastLoginAt ?? DateTime.MaxValue).ThenBy(u => u.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase),
+            "registered" => query.SortDesc
+                ? matchingUsers.OrderByDescending(u => u.CreatedAt).ThenBy(u => u.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                : matchingUsers.OrderBy(u => u.CreatedAt).ThenBy(u => u.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase),
+            _ => matchingUsers.OrderByDescending(u => u.CreatedAt).ThenBy(u => u.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+        };
+
+        var pageUsers = sortedUsers
             .Skip(skip)
             .Take(pageSize)
-            .ToListAsync(ct);
+            .ToList();
 
         var ids = pageUsers.Select(u => u.Id).ToList();
         var methods = await SignInMethodResolver.ResolveAsync(_db, ids, ct);

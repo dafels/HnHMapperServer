@@ -30,7 +30,14 @@
                 @if (queryResult != null && queryResult.Rows.Any())
                 {
                     <MudText Typo="Typo.subtitle2" Class="mt-4">Results: @queryResult.RowCount rows</MudText>
-                    <MudDataGrid Items="@queryResult.Rows" Dense="true" Class="mt-2" Loading="@isLoading">
+                    <MudDataGrid T="Dictionary<string, object?>"
+                                 Items="@queryResult.Rows"
+                                 Dense="true"
+                                 Hover="true"
+                                 Filterable="true"
+                                 SortMode="SortMode.Single"
+                                 Class="mt-2"
+                                 Loading="@isLoading">
                         <LoadingContent>
                             <MudStack AlignItems="AlignItems.Center" Spacing="2" Class="pa-4">
                                 <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
@@ -41,9 +48,15 @@
                             @foreach (var column in queryResult.Columns)
                             {
                                 var col = column;
-                                <PropertyColumn Property="x => x[col]" Title="@col" />
+                                <PropertyColumn Property="x => FormatCellValue(x, col)" Title="@col" />
                             }
                         </Columns>
+                        <NoRecordsContent>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary pa-3">No rows match the current filter.</MudText>
+                        </NoRecordsContent>
+                        <PagerContent>
+                            <MudDataGridPager T="Dictionary<string, object?>" PageSizeOptions="new[] { 25, 50, 100 }" />
+                        </PagerContent>
                     </MudDataGrid>
                 }
             </MudTabPanel>
@@ -71,7 +84,14 @@
                 @if (tableData != null && tableData.Rows.Any())
                 {
                     <MudText Typo="Typo.subtitle2" Class="mt-4">@tableData.RowCount rows (max 1000)</MudText>
-                    <MudDataGrid Items="@tableData.Rows" Dense="true" Filterable="true" Class="mt-2" Loading="@isLoading">
+                    <MudDataGrid T="Dictionary<string, object?>"
+                                 Items="@tableData.Rows"
+                                 Dense="true"
+                                 Hover="true"
+                                 Filterable="true"
+                                 SortMode="SortMode.Single"
+                                 Class="mt-2"
+                                 Loading="@isLoading">
                         <LoadingContent>
                             <MudStack AlignItems="AlignItems.Center" Spacing="2" Class="pa-4">
                                 <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
@@ -82,9 +102,15 @@
                             @foreach (var column in tableData.Columns)
                             {
                                 var col = column;
-                                <PropertyColumn Property="x => x[col]" Title="@col" />
+                                <PropertyColumn Property="x => FormatCellValue(x, col)" Title="@col" />
                             }
                         </Columns>
+                        <NoRecordsContent>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary pa-3">No rows match the current filter.</MudText>
+                        </NoRecordsContent>
+                        <PagerContent>
+                            <MudDataGridPager T="Dictionary<string, object?>" PageSizeOptions="new[] { 25, 50, 100 }" />
+                        </PagerContent>
                     </MudDataGrid>
                 }
             </MudTabPanel>
@@ -232,6 +258,22 @@
         }
     }
 
+    private static string FormatCellValue(Dictionary<string, object?> row, string col)
+    {
+        if (!row.TryGetValue(col, out var value) || value == null)
+            return string.Empty;
+        if (value is System.Text.Json.JsonElement el)
+        {
+            return el.ValueKind switch
+            {
+                System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined => string.Empty,
+                System.Text.Json.JsonValueKind.String => el.GetString() ?? string.Empty,
+                _ => el.GetRawText()
+            };
+        }
+        return value.ToString() ?? string.Empty;
+    }
+
     private async Task LoadTableData()
     {
         if (string.IsNullOrEmpty(selectedTable))
@@ -247,6 +289,10 @@
                 Snackbar.Add($"Failed to load table data: {tableData?.Error}", Severity.Error);
             }
         }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading table data: {ex.Message}", Severity.Error);
+        }
         finally
         {
             isLoading = false;
@@ -260,6 +306,10 @@
         {
             var httpClient = HttpClientFactory.CreateClient("API");
             schema = await httpClient.GetFromJsonAsync<DatabaseSchemaInfo>("/admin/database/schema");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading schema: {ex.Message}", Severity.Error);
         }
         finally
         {

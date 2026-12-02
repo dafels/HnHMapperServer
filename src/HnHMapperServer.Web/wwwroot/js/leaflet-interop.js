@@ -70,6 +70,7 @@ let customMarkerLayer = null;
 let roadLayer = null;
 let currentMapId = 0;
 let pingKeydownHandler = null; // document-level Alt+M handler; replaced on SPA re-entry
+let mapResizeObserver = null;  // watches container width/height changes (sidebar open/close)
 
 // Clustering state - create both regular and cluster layers, swap between them
 let markerClusterLayer = null;
@@ -158,6 +159,13 @@ export async function initializeMap(mapElementId, dotnetReference) {
     // stays true, changeMap() skips the initial setView, Leaflet's 'load' event never
     // fires on the new instance, OnMapReady/initialized never happen, and the whole map
     // page is dead (black map, no interactions) until a hard refresh.
+    if (mapResizeObserver) {
+        try {
+            mapResizeObserver.disconnect();
+        } catch { /* ignore */ }
+        mapResizeObserver = null;
+    }
+
     if (mapInstance) {
         console.log('[Leaflet] Removing previous map instance (SPA re-entry)');
         try {
@@ -192,6 +200,32 @@ export async function initializeMap(mapElementId, dotnetReference) {
     });
 
     console.log('[Leaflet] Map instance created successfully');
+
+    // Keep Leaflet's viewport synchronized whenever the container resizes (e.g. sidebar toggle
+    // or browser resize) so closing the sidebar never leaves an unrendered black strip.
+    if (typeof ResizeObserver !== 'undefined') {
+        const containerEl = mapInstance.getContainer();
+        let resizeRafId = null;
+        mapResizeObserver = new ResizeObserver(() => {
+            if (!mapInstance || !containerEl.isConnected) {
+                if (mapResizeObserver) {
+                    mapResizeObserver.disconnect();
+                    mapResizeObserver = null;
+                }
+                return;
+            }
+            if (resizeRafId !== null) {
+                cancelAnimationFrame(resizeRafId);
+            }
+            resizeRafId = requestAnimationFrame(() => {
+                resizeRafId = null;
+                if (mapInstance && containerEl.isConnected) {
+                    mapInstance.invalidateSize({ animate: false, pan: false });
+                }
+            });
+        });
+        mapResizeObserver.observe(containerEl);
+    }
 
     // Main tile layer using 400x400 WebP tiles for better performance
     // - 16x fewer HTTP requests (400x400 tiles contain 4x4 original 100x100 tiles)
@@ -295,6 +329,18 @@ export async function initializeMap(mapElementId, dotnetReference) {
         document.removeEventListener('keydown', pingKeydownHandler);
     }
     pingKeydownHandler = (e) => {
+        if (!mapInstance || !mapInstance.getContainer()?.isConnected) {
+            document.removeEventListener('keydown', pingKeydownHandler);
+            pingKeydownHandler = null;
+            return;
+        }
+
+        // Ignore shortcut while typing in text inputs/dialogs
+        const tag = e.target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+            return;
+        }
+
         // Alt+M creates a ping at mouse position (or map center if no mouse position)
         if (e.altKey && e.key.toLowerCase() === 'm') {
             e.preventDefault();
@@ -433,8 +479,12 @@ export async function initializeMap(mapElementId, dotnetReference) {
 
         // Ctrl+Right-click: Show tile context menu (admin/writer tools)
         // Regular Right-click: Show map action menu (create marker/ping)
-        const screenX = Math.floor(e.containerPoint.x);
-        const screenY = Math.floor(e.containerPoint.y);
+        // Use viewport coordinates (clientX/clientY) because context menus use position: fixed,
+        // and clamp inside the viewport so menus near screen edges never clip off-screen.
+        const rawX = e.originalEvent ? e.originalEvent.clientX : e.containerPoint.x;
+        const rawY = e.originalEvent ? e.originalEvent.clientY : (e.containerPoint.y + 64);
+        const screenX = Math.max(8, Math.min(Math.floor(rawX), window.innerWidth - 230));
+        const screenY = Math.max(70, Math.min(Math.floor(rawY), window.innerHeight - 280));
 
         if (e.originalEvent && e.originalEvent.ctrlKey) {
             // Ctrl held - show tile context menu for admin/writer actions

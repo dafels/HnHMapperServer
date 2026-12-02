@@ -1016,16 +1016,17 @@ public partial class Map : IAsyncDisposable, IBrowserViewportObserver
 
     private async Task HandleContextMenu((int gridX, int gridY, int screenX, int screenY) coords)
     {
+        HideAllContextMenus();
         contextCoords = (coords.gridX, coords.gridY);
         contextMenuX = coords.screenX;
         contextMenuY = coords.screenY;
         showContextMenu = true;
-        showMarkerContextMenu = false;
         StateHasChanged();
     }
 
     private async Task HandleMapRightClick((int mapId, int coordX, int coordY, int x, int y, int screenX, int screenY) data)
     {
+        HideAllContextMenus();
         // Store coordinates for menu actions
         mapActionMapId = data.mapId;
         mapActionCoordX = data.coordX;
@@ -1052,8 +1053,6 @@ public partial class Map : IAsyncDisposable, IBrowserViewportObserver
 
         // Show map action menu
         showMapActionMenu = true;
-        showContextMenu = false;
-        showMarkerContextMenu = false;
 
         await InvokeAsync(StateHasChanged);
     }
@@ -1104,6 +1103,7 @@ public partial class Map : IAsyncDisposable, IBrowserViewportObserver
 
     private async Task HandleMarkerContextMenu((int markerId, int screenX, int screenY) data)
     {
+        HideAllContextMenus();
         contextMarkerId = data.markerId;
         contextMenuX = data.screenX;
         contextMenuY = data.screenY;
@@ -1117,13 +1117,12 @@ public partial class Map : IAsyncDisposable, IBrowserViewportObserver
             t.ReadyAt > now);
 
         showMarkerContextMenu = true;
-        showContextMenu = false;
-        showCustomMarkerContextMenu = false;
         StateHasChanged();
     }
 
     private async Task HandleCustomMarkerContextMenu((int customMarkerId, int screenX, int screenY) data)
     {
+        HideAllContextMenus();
         contextCustomMarkerId = data.customMarkerId;
         contextMenuX = data.screenX;
         contextMenuY = data.screenY;
@@ -1137,9 +1136,13 @@ public partial class Map : IAsyncDisposable, IBrowserViewportObserver
             t.ReadyAt > now);
 
         showCustomMarkerContextMenu = true;
-        showContextMenu = false;
-        showMarkerContextMenu = false;
         StateHasChanged();
+    }
+
+    private async Task HandleCreatePingFromShortcut((int mapId, int coordX, int coordY, int x, int y) data)
+    {
+        if (!hasMarkersPermission || data.mapId <= 0) return;
+        await JsCreatePing(data.mapId, data.coordX, data.coordY, data.x, data.y);
     }
 
     #endregion
@@ -2659,9 +2662,9 @@ public partial class Map : IAsyncDisposable, IBrowserViewportObserver
 
     private string GetLiveUpdatesIndicatorStyle()
     {
-        // Position below following indicator if present, otherwise at top
-        var topPosition = isFollowing && followingCharacterId.HasValue ? "56px" : "16px";
-        return $"position: absolute; top: {topPosition}; left: 16px; z-index: 1400;";
+        // Position below following indicator if present, clear of Leaflet zoom controls on left
+        var topPosition = isFollowing && followingCharacterId.HasValue ? "52px" : "12px";
+        return $"position: absolute; top: {topPosition}; left: 60px; z-index: 1400;";
     }
 
     #endregion
@@ -3322,6 +3325,7 @@ public partial class Map : IAsyncDisposable, IBrowserViewportObserver
 
     private async Task HandleEditRoad(int roadId)
     {
+        HideAllContextMenus();
         var road = allRoads.FirstOrDefault(r => r.Id == roadId);
         if (road != null)
         {
@@ -3331,6 +3335,7 @@ public partial class Map : IAsyncDisposable, IBrowserViewportObserver
 
     private async Task HandleDeleteRoad(int roadId)
     {
+        HideAllContextMenus();
         var road = allRoads.FirstOrDefault(r => r.Id == roadId);
         if (road != null)
         {

@@ -28,6 +28,7 @@
               Value="@markerFilter"
               ValueChanged="@OnFilterChanged"
               Placeholder="Filter markers..."
+              Clearable="true"
               Adornment="Adornment.Start"
               AdornmentIcon="@Icons.Material.Outlined.Search"
               Variant="Variant.Outlined"
@@ -35,16 +36,20 @@
               Immediate="true"
               Class="mb-3" />
 
+@{
+    var filteredCustomMarkers = CustomMarkers.Any() ? GetFilteredCustomMarkers().ToList() : new List<CustomMarkerViewModel>();
+}
+
 <!-- Custom Markers Section -->
-@if (CustomMarkers.Any())
+@if (filteredCustomMarkers.Any())
 {
     <MudText Typo="Typo.h6" Class="mb-2 mt-2">
         <MudIcon Icon="@Icons.Material.Filled.AddLocation" Size="Size.Small" Color="Color.Success" Class="mr-1" />
         Custom Markers
     </MudText>
-    <MudText Typo="Typo.caption" Class="mb-2">@GetFilteredCustomMarkers().Count() custom marker(s)</MudText>
+    <MudText Typo="Typo.caption" Class="mb-2 ck-text-secondary">@filteredCustomMarkers.Count custom marker(s)</MudText>
     <MudList T="string" Dense="true" Class="mb-4">
-        @foreach (var marker in GetFilteredCustomMarkers())
+        @foreach (var marker in filteredCustomMarkers)
         {
             var customMarkerTimer = GetTimerForCustomMarker(marker.Id);
             <MudListItem T="string" OnClick="@(() => OnCustomMarkerSelected.InvokeAsync(marker))">
@@ -61,12 +66,12 @@
                                 <TimerBadge Timer="@customMarkerTimer" />
                             }
                         </MudStack>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        <MudText Typo="Typo.caption" Class="ck-text-secondary">
                             @GetMapName(marker.MapId) • @marker.RelativeTime
                         </MudText>
                         @if (!string.IsNullOrWhiteSpace(marker.Description))
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Tertiary" Class="mt-1">
+                            <MudText Typo="Typo.caption" Class="mt-1 ck-text-secondary">
                                 @(marker.Description.Length > 60 ? marker.Description.Substring(0, 60) + "..." : marker.Description)
                             </MudText>
                         }
@@ -79,6 +84,7 @@
                                 <MudIconButton Icon="@Icons.Material.Filled.Timer"
                                               Size="Size.Small"
                                               Color="Color.Default"
+                                              ClickPropagation="false"
                                               OnClick="@(() => OnSetTimerForCustomMarker.InvokeAsync(marker))"
                                               aria-label="Set timer"
                                               title="Set timer" />
@@ -86,12 +92,14 @@
                             <MudIconButton Icon="@Icons.Material.Filled.Edit"
                                           Size="Size.Small"
                                           Color="Color.Primary"
+                                          ClickPropagation="false"
                                           OnClick="@(() => OnCustomMarkerEdit.InvokeAsync(marker))"
                                           aria-label="Edit marker"
                                           title="Edit marker" />
                             <MudIconButton Icon="@Icons.Material.Filled.Delete"
                                           Size="Size.Small"
                                           Color="Color.Error"
+                                          ClickPropagation="false"
                                           OnClick="@(() => OnCustomMarkerDelete.InvokeAsync(marker))"
                                           aria-label="Delete marker"
                                           title="Delete marker" />
@@ -101,20 +109,23 @@
             </MudListItem>
         }
     </MudList>
-    <MudDivider Class="my-3" />
+    @if (cachedGroups.Any())
+    {
+        <MudDivider Class="my-3" />
+    }
 }
 
 <!-- Regular Markers Section - Grouped by Type (Virtualized) -->
 @if (cachedGroups.Any())
 {
-    @if (CustomMarkers.Any())
+    @if (filteredCustomMarkers.Any())
     {
         <MudText Typo="Typo.h6" Class="mb-2">
             <MudIcon Icon="@Icons.Material.Filled.Place" Size="Size.Small" Class="mr-1" />
             Resource Markers
         </MudText>
     }
-    <MudText Typo="Typo.caption" Class="mb-2">@totalFilteredCount marker(s) in @cachedGroups.Count type(s)</MudText>
+    <MudText Typo="Typo.caption" Class="mb-2 ck-text-secondary">@totalFilteredCount marker(s) in @cachedGroups.Count type(s)</MudText>
 
     <div style="flex: 1; overflow-y: auto;">
         <MudVirtualize Items="@cachedGroups" Context="group" OverscanCount="5">
@@ -154,7 +165,7 @@
                             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Style="width: 100%;">
                                 <MudStack Row="false" Spacing="0" Style="flex: 1; min-width: 0;">
                                     <MudText Typo="Typo.body2">@marker.Name</MudText>
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    <MudText Typo="Typo.caption" Class="ck-text-secondary">
                                         @GetMapName(marker.Map) • @marker.Position.X, @marker.Position.Y
                                     </MudText>
                                 </MudStack>
@@ -180,7 +191,7 @@
         </MudVirtualize>
     </div>
 }
-else if (!CustomMarkers.Any())
+else if (!filteredCustomMarkers.Any())
 {
     <MudAlert Severity="Severity.Info" Dense="true">
         @(string.IsNullOrWhiteSpace(markerFilter) ? "No markers available" : "No markers match filter")

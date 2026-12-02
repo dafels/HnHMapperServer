@@ -75,7 +75,7 @@
                         }
                         else
                         {
-                            <MudAlert Severity="Severity.Info" Dense="true" Class="glass-morphism">
+                            <MudAlert Severity="Severity.Info" Dense="true">
                                 You're not on a map yet. <MudLink Href="/tenant/select">Create one or join with an invite.</MudLink>
                             </MudAlert>
                         }
@@ -141,10 +141,10 @@
                             Your Tokens
                         </MudText>
 
-                        <MudTable Items="@tokens" Hover="true" Breakpoint="Breakpoint.Sm" Loading="@isLoading">
+                        <MudTable T="UserTokenDto" Items="@tokens" Hover="true" Dense="true" Breakpoint="Breakpoint.Sm" Loading="@isLoading">
                             <HeaderContent>
-                                <MudTh>Endpoint URLs</MudTh>
-                                <MudTh>Permissions</MudTh>
+                                <MudTh><MudTableSortLabel SortBy="new Func<UserTokenDto, object>(x => x.Url)">Endpoint URLs</MudTableSortLabel></MudTh>
+                                <MudTh><MudTableSortLabel SortBy="new Func<UserTokenDto, object>(x => string.Join(',', x.Permissions))">Permissions</MudTableSortLabel></MudTh>
                             </HeaderContent>
                             <RowTemplate Context="token">
                                 <MudTd DataLabel="Endpoint URLs">
@@ -167,6 +167,9 @@
                                     @string.Join(", ", token.Permissions)
                                 </MudTd>
                             </RowTemplate>
+                            <NoRecordsContent>
+                                <MudText Typo="Typo.body2" Class="ck-text-secondary pa-2">No tokens yet. Generate one below to connect your client.</MudText>
+                            </NoRecordsContent>
                         </MudTable>
 
                         <MudExpansionPanels Elevation="0" Class="mt-2">
@@ -204,7 +207,7 @@
                         }
                         else
                         {
-                            <MudAlert Severity="Severity.Info" Class="mt-4 glass-morphism" Dense="true">
+                            <MudAlert Severity="Severity.Info" Class="mt-4" Dense="true">
                                 You need Upload permission to generate tokens. Contact an administrator.
                             </MudAlert>
                         }

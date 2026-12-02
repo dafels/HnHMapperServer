@@ -12,11 +12,12 @@
 
 @if (ShowSelector)
 {
-    <MudMenu Icon="@Icons.Material.Filled.Map"
+    <MudMenu StartIcon="@Icons.Material.Filled.Public"
+             EndIcon="@Icons.Material.Filled.KeyboardArrowDown"
              Color="Color.Inherit"
              Label="@CurrentTenantName"
              Dense="true"
-             Class="ml-2"
+             Class="appbar-tenant-pill ml-2"
              AriaLabel="Map menu">
         <ChildContent>
             @if (_tenants.Count > 0)

@@ -18,7 +18,7 @@
                                 <MudIcon Icon="@Icons.Material.Filled.Event" Size="Size.Small" />
                                 <div>
                                     <MudText Typo="Typo.body2">Standalone Event</MudText>
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Generic timer not attached to a marker</MudText>
+                                    <MudText Typo="Typo.caption" Class="ck-text-secondary">Generic timer not attached to a marker</MudText>
                                 </div>
                             </MudStack>
                         </MudRadio>
@@ -27,7 +27,7 @@
                                 <MudIcon Icon="@Icons.Material.Filled.Place" Size="Size.Small" />
                                 <div>
                                     <MudText Typo="Typo.body2">Resource Marker</MudText>
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Attach to a resource marker on the map</MudText>
+                                    <MudText Typo="Typo.caption" Class="ck-text-secondary">Attach to a resource marker on the map</MudText>
                                 </div>
                             </MudStack>
                         </MudRadio>
@@ -36,7 +36,7 @@
                                 <MudIcon Icon="@Icons.Material.Filled.AddLocation" Size="Size.Small" />
                                 <div>
                                     <MudText Typo="Typo.body2">Custom Marker</MudText>
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Attach to a custom marker you created</MudText>
+                                    <MudText Typo="Typo.caption" Class="ck-text-secondary">Attach to a custom marker you created</MudText>
                                 </div>
                             </MudStack>
                         </MudRadio>
@@ -182,7 +182,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>
-        <MudButton Color="Color.Primary" OnClick="Submit" Disabled="@(!_isValid || _submitting)">
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@(string.IsNullOrWhiteSpace(_title) || _submitting)">
             @if (_submitting)
             {
                 <MudProgressCircular Size="Size.Small" Indeterminate="true" />
@@ -326,6 +326,7 @@
 
             var httpClient = HttpClientFactory.CreateClient("API");
 
+            HttpResponseMessage response;
             if (Timer == null)
             {
                 // Create new timer
@@ -334,24 +335,33 @@
                     Type = _timerType,
                     MarkerId = _timerType == "Marker" ? _selectedMarkerId : null,
                     CustomMarkerId = _timerType == "CustomMarker" ? _selectedCustomMarkerId : null,
-                    Title = _title,
-                    Description = string.IsNullOrWhiteSpace(_description) ? null : _description,
+                    Title = _title.Trim(),
+                    Description = string.IsNullOrWhiteSpace(_description) ? null : _description.Trim(),
                     ReadyAt = readyAt
                 };
 
-                await httpClient.PostAsJsonAsync("/api/timers", createDto);
+                response = await httpClient.PostAsJsonAsync("/api/timers", createDto);
             }
             else
             {
                 // Update existing timer
                 var updateDto = new UpdateTimerDto
                 {
-                    Title = _title,
-                    Description = string.IsNullOrWhiteSpace(_description) ? null : _description,
+                    Title = _title.Trim(),
+                    Description = string.IsNullOrWhiteSpace(_description) ? null : _description.Trim(),
                     ReadyAt = readyAt
                 };
 
-                await httpClient.PutAsJsonAsync($"/api/timers/{Timer.Id}", updateDto);
+                response = await httpClient.PutAsJsonAsync($"/api/timers/{Timer.Id}", updateDto);
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorBody = await response.Content.ReadAsStringAsync();
+                Snackbar.Add(string.IsNullOrWhiteSpace(errorBody)
+                    ? $"Failed to save timer (HTTP {(int)response.StatusCode})"
+                    : $"Failed to save timer: {errorBody}", Severity.Error);
+                return;
             }
 
             MudDialog.Close(DialogResult.Ok(true));

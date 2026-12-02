@@ -28,23 +28,23 @@
         {
             <MudTable T="PublicMapSourceDto" Items="@_sources" Dense="true" Hover="true" Class="mb-4">
                 <HeaderContent>
-                    <MudTh>Tenant</MudTh>
-                    <MudTh>Map</MudTh>
-                    <MudTh>Added</MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapSourceDto" SortBy="@(x => x.TenantName)">Tenant</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapSourceDto" SortBy="@(x => x.MapName)">Map</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapSourceDto" SortBy="@(x => x.AddedAt)" InitialDirection="SortDirection.Descending">Added</MudTableSortLabel></MudTh>
                     <MudTh>Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="Tenant">
                         <MudText Typo="Typo.body2">@context.TenantName</MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">@context.TenantId</MudText>
+                        <MudText Typo="Typo.caption" Class="ck-text-secondary">@context.TenantId</MudText>
                     </MudTd>
                     <MudTd DataLabel="Map">
                         <MudText Typo="Typo.body2">@context.MapName</MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">ID: @context.MapId</MudText>
+                        <MudText Typo="Typo.caption" Class="ck-text-secondary">ID: @context.MapId</MudText>
                     </MudTd>
                     <MudTd DataLabel="Added">
                         <MudText Typo="Typo.body2">@context.AddedAt.ToString("yyyy-MM-dd")</MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">by @context.AddedBy</MudText>
+                        <MudText Typo="Typo.caption" Class="ck-text-secondary">by @context.AddedBy</MudText>
                     </MudTd>
                     <MudTd DataLabel="Actions">
                         <MudIconButton Icon="@Icons.Material.Filled.Delete"

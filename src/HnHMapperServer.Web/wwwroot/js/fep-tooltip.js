@@ -3,6 +3,7 @@
 // Pure DOM event delegation: survives Blazor re-renders, one floating element for the page.
 (function () {
     let tip = null;
+    let activeEl = null;
 
     function ensureTip() {
         if (!tip) {
@@ -14,35 +15,61 @@
     }
 
     function hide() {
+        activeEl = null;
         if (tip) {
             tip.classList.remove('fep-tt-show');
         }
     }
 
     document.addEventListener('mouseover', function (e) {
-        const el = e.target.closest ? e.target.closest('[data-ft-stat]') : null;
+        const el = e.target && e.target.closest ? e.target.closest('[data-ft-stat]') : null;
         if (!el) {
             hide();
             return;
         }
+        if (el === activeEl && tip && tip.classList.contains('fep-tt-show')) {
+            return;
+        }
+        activeEl = el;
 
         const t = ensureTip();
         const d = el.dataset;
         const tier2 = d.ftTier === '2';
 
-        t.innerHTML =
-            '<div class="fep-tt-head">' +
-                '<span class="fep-tt-dot" style="background:' + (d.ftColor || '#ccc') + '"></span>' +
-                '<span class="fep-tt-name"></span>' +
-                (tier2 ? '<span class="fep-tt-t2">+2</span>' : '') +
-            '</div>' +
-            '<div class="fep-tt-body"></div>' +
-            (d.ftHint ? '<div class="fep-tt-hint"></div>' : '');
-        // Stat names/values come from our own catalog, but set them as text anyway.
-        t.querySelector('.fep-tt-name').textContent = d.ftStat + (tier2 ? '' : ' +1');
-        t.querySelector('.fep-tt-body').textContent = d.ftValue + ' FEP · ' + d.ftShare + ' of total';
+        t.textContent = '';
+
+        const head = document.createElement('div');
+        head.className = 'fep-tt-head';
+
+        const dot = document.createElement('span');
+        dot.className = 'fep-tt-dot';
+        dot.style.backgroundColor = d.ftColor || '#ccc';
+        head.appendChild(dot);
+
+        const name = document.createElement('span');
+        name.className = 'fep-tt-name';
+        name.textContent = (d.ftStat || '') + (tier2 ? '' : ' +1');
+        head.appendChild(name);
+
+        if (tier2) {
+            const t2 = document.createElement('span');
+            t2.className = 'fep-tt-t2';
+            t2.textContent = '+2';
+            head.appendChild(t2);
+        }
+
+        t.appendChild(head);
+
+        const body = document.createElement('div');
+        body.className = 'fep-tt-body';
+        body.textContent = (d.ftValue || '') + ' FEP · ' + (d.ftShare || '') + ' of total';
+        t.appendChild(body);
+
         if (d.ftHint) {
-            t.querySelector('.fep-tt-hint').textContent = d.ftHint;
+            const hint = document.createElement('div');
+            hint.className = 'fep-tt-hint';
+            hint.textContent = d.ftHint;
+            t.appendChild(hint);
         }
 
         t.classList.add('fep-tt-show');
@@ -61,10 +88,16 @@
     });
 
     document.addEventListener('mouseout', function (e) {
-        if (!e.relatedTarget) {
+        if (!e.relatedTarget || (activeEl && !activeEl.isConnected)) {
             hide();
         }
     });
 
+    // Hide on click/tap/keypress/blur/scroll so Blazor DOM updates after clicking a pill
+    // never leave a floating tooltip stuck on screen.
+    document.addEventListener('pointerdown', hide, true);
+    document.addEventListener('click', hide, true);
+    document.addEventListener('keydown', hide, true);
+    window.addEventListener('blur', hide);
     document.addEventListener('scroll', hide, true);
 })();

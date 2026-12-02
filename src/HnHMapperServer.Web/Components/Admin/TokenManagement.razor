@@ -34,9 +34,29 @@
         <strong>Upload</strong> permission.
     </MudAlert>
 
-    <MudDataGrid T="TokenDto" Items="@tokens" Loading="@isLoading" Filterable="true" SortMode="SortMode.Multiple" Hover="true">
+    <MudDataGrid T="TokenDto"
+                 Items="@tokens"
+                 Loading="@isLoading"
+                 QuickFilter="@_quickFilter"
+                 Filterable="true"
+                 SortMode="SortMode.Single"
+                 Dense="true"
+                 Hover="true"
+                 Elevation="0">
+        <ToolBarContent>
+            <MudTextField @bind-Value="_searchString"
+                          Placeholder="Search owner, URL, or permissions..."
+                          Clearable="true"
+                          Immediate="true"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          IconSize="Size.Medium"
+                          Class="mt-0" />
+            <MudSpacer />
+            <MudText Typo="Typo.body2" Class="ck-text-secondary">@tokens.Count tokens</MudText>
+        </ToolBarContent>
         <Columns>
-            <TemplateColumn Title="Endpoint URLs">
+            <PropertyColumn Property="x => x.Url" Title="Endpoint URLs">
                 <CellTemplate>
                     <MudStack Spacing="1">
                         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
@@ -53,40 +73,52 @@
                         </MudStack>
                     </MudStack>
                 </CellTemplate>
-            </TemplateColumn>
+            </PropertyColumn>
             <PropertyColumn Property="x => x.Username" Title="Owner" />
-            <TemplateColumn Title="Permissions">
+            <TemplateColumn Title="Permissions" SortBy="@(x => string.Join(',', x.Permissions))" Filterable="false">
                 <CellTemplate>
-                    <MudStack Row="true" Spacing="1">
+                    <MudStack Row="true" Spacing="1" Style="flex-wrap: wrap;">
                         @foreach (var auth in context.Item.Permissions)
                         {
-                            <MudChip Size="Size.Small" Color="GetAuthColor(auth)">@auth</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="GetAuthColor(auth)">@auth</MudChip>
                         }
                     </MudStack>
                 </CellTemplate>
             </TemplateColumn>
-            <TemplateColumn Title="Actions">
+            <TemplateColumn Title="Actions" Sortable="false" Filterable="false">
                 <CellTemplate>
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => ShowRevokeTokenDialog(context.Item))" aria-label="Revoke token" title="Revoke token" />
                 </CellTemplate>
             </TemplateColumn>
         </Columns>
+        <NoRecordsContent>
+            <div class="pa-6 text-center">
+                <MudIcon Icon="@Icons.Material.Filled.Key" Size="Size.Large" Class="ck-text-secondary mb-2" />
+                <MudText Typo="Typo.h6">No tokens found</MudText>
+                <MudText Typo="Typo.body2" Class="ck-text-secondary">Users can generate tokens from their dashboard.</MudText>
+            </div>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudDataGridPager T="TokenDto" PageSizeOptions="new[] { 25, 50, 100 }" />
+        </PagerContent>
     </MudDataGrid>
-
-    @if (!tokens.Any() && !isLoading)
-    {
-        <MudPaper Elevation="0" Class="pa-8 text-center">
-            <MudIcon Icon="@Icons.Material.Filled.Key" Size="Size.Large" Color="Color.Default" Class="mb-4" />
-            <MudText Typo="Typo.h6" Color="Color.Default">No tokens found</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Default">Users can generate tokens from their dashboard</MudText>
-        </MudPaper>
-    }
     </MudStack>
 </MudPaper>
 
 @code {
     private List<TokenDto> tokens = new();
     private bool isLoading = true;
+    private string _searchString = string.Empty;
+
+    private Func<TokenDto, bool> _quickFilter => x =>
+    {
+        if (string.IsNullOrWhiteSpace(_searchString))
+            return true;
+        var q = _searchString.Trim();
+        return x.Username.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || x.Url.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || x.Permissions.Any(p => p.Contains(q, StringComparison.OrdinalIgnoreCase));
+    };
 
     protected override async Task OnInitializedAsync()
     {

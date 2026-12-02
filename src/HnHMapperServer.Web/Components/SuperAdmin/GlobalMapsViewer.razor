@@ -25,6 +25,7 @@
             <ToolBarContent>
                 <MudTextField T="string" Value="_searchString" ValueChanged="OnSearchChanged"
                              Placeholder="Search by map name or tenant..."
+                             Clearable="true"
                              Adornment="Adornment.Start"
                              AdornmentIcon="@Icons.Material.Filled.Search"
                              IconSize="Size.Medium"
@@ -32,7 +33,7 @@
                              Immediate="true"
                              DebounceInterval="300" />
                 <MudSpacer />
-                <MudText Typo="Typo.body2">@_totalCount maps</MudText>
+                <MudText Typo="Typo.body2" Class="ck-text-secondary">@_totalCount maps</MudText>
             </ToolBarContent>
             <HeaderContent>
                 <MudTh><MudTableSortLabel T="GlobalMapDto" SortLabel="id">Map ID</MudTableSortLabel></MudTh>
@@ -55,7 +56,7 @@
                 <MudTd DataLabel="Tenant">
                     <MudStack Spacing="0">
                         <MudText Typo="Typo.body2">@context.TenantName</MudText>
-                        <code class="text-muted" style="font-size: 0.75rem;">@context.TenantId</code>
+                        <code class="ck-text-secondary" style="font-size: 0.75rem;">@context.TenantId</code>
                     </MudStack>
                 </MudTd>
                 <MudTd DataLabel="Status">
@@ -120,6 +121,11 @@
     private async Task OnSearchChanged(string value)
     {
         _searchString = value ?? "";
+        if (_table != null && _table.CurrentPage != 0)
+        {
+            _table.NavigateTo(0);
+            return;
+        }
         await Reload();
     }
 

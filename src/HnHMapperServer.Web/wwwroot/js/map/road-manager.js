@@ -233,8 +233,10 @@ export function addRoad(road, mapInstance) {
         // Context menu for editing/deleting
         polyline.on('contextmenu', (e) => {
             L.DomEvent.stopPropagation(e);
-            const screenX = Math.floor(e.containerPoint.x);
-            const screenY = Math.floor(e.containerPoint.y);
+            const rawX = e.originalEvent ? e.originalEvent.clientX : e.containerPoint.x;
+            const rawY = e.originalEvent ? e.originalEvent.clientY : (e.containerPoint.y + 64);
+            const screenX = Math.max(8, Math.min(Math.floor(rawX), window.innerWidth - 220));
+            const screenY = Math.max(70, Math.min(Math.floor(rawY), window.innerHeight - 190));
 
             if (typeof invokeDotNetSafe === 'function') {
                 invokeDotNetSafe('JsOnRoadContextMenu', normalized.id, screenX, screenY);

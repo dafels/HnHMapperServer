@@ -265,9 +265,11 @@ export function addMarker(markerData, mapInstance, skipStorage = false) {
 
     marker.on('contextmenu', (e) => {
         L.DomEvent.stopPropagation(e);
-        // Pass screen coordinates for proper context menu positioning
-        const screenX = Math.floor(e.containerPoint.x);
-        const screenY = Math.floor(e.containerPoint.y);
+        // Pass clamped viewport coordinates for position: fixed context menu
+        const rawX = e.originalEvent ? e.originalEvent.clientX : e.containerPoint.x;
+        const rawY = e.originalEvent ? e.originalEvent.clientY : (e.containerPoint.y + 64);
+        const screenX = Math.max(8, Math.min(Math.floor(rawX), window.innerWidth - 220));
+        const screenY = Math.max(70, Math.min(Math.floor(rawY), window.innerHeight - 160));
         invokeDotNetSafe('JsOnMarkerContextMenu', markerData.id, screenX, screenY);
     });
 

@@ -10,6 +10,7 @@
 @inject ILogger<EventsPanel> Logger
 @implements IAsyncDisposable
 
+<div class="events-panel">
 <!-- Header with Create Timer button -->
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
     <MudText Typo="Typo.h6">
@@ -118,33 +119,35 @@
                                             <!-- Description -->
                                             @if (!string.IsNullOrWhiteSpace(timer.Description))
                                             {
-                                                <MudText Typo="Typo.caption" Color="Color.Tertiary">
+                                                <MudText Typo="Typo.caption" Class="ck-text-secondary">
                                                     @(timer.Description.Length > 50 ? timer.Description.Substring(0, 50) + "..." : timer.Description)
                                                 </MudText>
                                             }
 
                                             <!-- Ready at time -->
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                            <MudText Typo="Typo.caption" Class="ck-text-secondary">
                                                 @FormatReadyAt(timer.ReadyAt)
                                             </MudText>
 
-                                            <!-- Action buttons -->
-                                            <MudStack Row="true" Spacing="1">
-                                                <MudButton StartIcon="@Icons.Material.Filled.Edit"
-                                                           Size="Size.Small"
-                                                           Color="Color.Primary"
-                                                           Variant="Variant.Text"
-                                                           OnClick="@(() => EditTimer(timer))">
-                                                    Edit
-                                                </MudButton>
-                                                <MudButton StartIcon="@Icons.Material.Filled.Delete"
-                                                           Size="Size.Small"
-                                                           Color="Color.Error"
-                                                           Variant="Variant.Text"
-                                                           OnClick="@(() => DeleteTimer(timer.Id))">
-                                                    Delete
-                                                </MudButton>
-                                            </MudStack>
+                                            <!-- Action buttons (stop propagation so Edit/Delete don't also jump map) -->
+                                            <span @onclick:stopPropagation="true">
+                                                <MudStack Row="true" Spacing="1">
+                                                    <MudButton StartIcon="@Icons.Material.Filled.Edit"
+                                                               Size="Size.Small"
+                                                               Color="Color.Primary"
+                                                               Variant="Variant.Text"
+                                                               OnClick="@(() => EditTimer(timer))">
+                                                        Edit
+                                                    </MudButton>
+                                                    <MudButton StartIcon="@Icons.Material.Filled.Delete"
+                                                               Size="Size.Small"
+                                                               Color="Color.Error"
+                                                               Variant="Variant.Text"
+                                                               OnClick="@(() => DeleteTimer(timer.Id))">
+                                                        Delete
+                                                    </MudButton>
+                                                </MudStack>
+                                            </span>
                                         </MudStack>
                                     </MudListItem>
                                     <MudDivider />
@@ -220,12 +223,12 @@
                                 }
                                 <MudText Typo="Typo.body2">@GetHistoryDisplayTitle(history)</MudText>
                             </MudStack>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary" Style="padding-left: 28px;">
+                            <MudText Typo="Typo.caption" Class="ck-text-secondary" Style="padding-left: 28px;">
                                 Completed @FormatHistoryTime(history.CompletedAt)
                             </MudText>
                             @if (history.Duration.HasValue)
                             {
-                                <MudText Typo="Typo.caption" Color="Color.Tertiary" Style="padding-left: 28px;">
+                                <MudText Typo="Typo.caption" Class="ck-text-secondary" Style="padding-left: 28px;">
                                     Duration: @FormatDuration(history.Duration.Value)
                                 </MudText>
                             }
@@ -237,6 +240,7 @@
         }
     </MudTabPanel>
 </MudTabs>
+</div>
 
 @code {
     // Event callbacks for marker navigation
@@ -261,6 +265,7 @@
 
     // Periodic timer for real-time updates
     private System.Threading.Timer? _updateTimer;
+    private volatile bool _disposed;
 
     protected override async Task OnInitializedAsync()
     {
@@ -270,9 +275,21 @@
         // Start periodic timer to update progress bars and countdown badges
         _updateTimer = new System.Threading.Timer(async _ =>
         {
-            // Recalculate time remaining for all active timers
-            UpdateTimerRemainingTimes();
-            await InvokeAsync(StateHasChanged);
+            if (_disposed) return;
+            try
+            {
+                // Recalculate time remaining for all active timers
+                UpdateTimerRemainingTimes();
+                await InvokeAsync(StateHasChanged);
+            }
+            catch (ObjectDisposedException)
+            {
+                // Component disposed between tick check and InvokeAsync
+            }
+            catch (Exception ex)
+            {
+                Logger.LogDebug(ex, "Timer tick skipped during panel teardown");
+            }
         }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
@@ -884,6 +901,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         // Stop the update timer
         if (_updateTimer != null)
         {

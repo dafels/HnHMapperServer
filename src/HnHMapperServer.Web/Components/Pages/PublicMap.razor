@@ -15,15 +15,15 @@
     {
         <div class="loading-overlay">
             <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
-            <MudText Typo="Typo.h6" Class="mt-4">Loading map...</MudText>
+            <MudText Typo="Typo.h6" Class="mt-4" Style="color: #fff !important; text-shadow: none !important;">Loading map...</MudText>
         </div>
     }
     else if (errorMessage != null)
     {
         <div class="error-overlay">
             <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Large" Color="Color.Error" Class="mb-4" />
-            <MudText Typo="Typo.h5" Class="mb-2">Map Not Found</MudText>
-            <MudText Typo="Typo.body1" Color="Color.Secondary">@errorMessage</MudText>
+            <MudText Typo="Typo.h5" Class="mb-2" Style="color: #fff !important; text-shadow: none !important;">Map Not Found</MudText>
+            <MudText Typo="Typo.body1" Style="color: rgba(255,255,255,0.8) !important;">@errorMessage</MudText>
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="mt-4" Href="/">
                 Go Home
             </MudButton>
@@ -45,11 +45,15 @@
 
 <style>
     .public-map-page {
-        height: 100vh;
-        width: 100vw;
+        position: fixed;
+        top: 64px;
+        left: 0;
+        right: 0;
+        bottom: 0;
         display: flex;
         flex-direction: column;
         background-color: #1a1a2e;
+        overflow: hidden;
     }
 
     .loading-overlay,

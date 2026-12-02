@@ -1,5 +1,4 @@
 @using HnHMapperServer.Core.DTOs
-@inject IJSRuntime JS
 @implements IDisposable
 
 @if (Timer != null)
@@ -33,6 +32,8 @@
 
     private string _displayText = "";
     private System.Threading.Timer? _updateTimer;
+    private int _currentIntervalMs;
+    private volatile bool _disposed;
 
     protected override void OnParametersSet()
     {
@@ -131,29 +132,52 @@
 
     private void StartUpdateTimer()
     {
-        if (Timer == null)
+        if (Timer == null || _disposed)
             return;
-
-        // Stop existing timer if any
-        StopUpdateTimer();
 
         // Calculate remaining time dynamically
         var remaining = (Timer.ReadyAt - DateTime.UtcNow).TotalSeconds;
 
         if (remaining <= 0)
+        {
+            StopUpdateTimer();
+            return;
+        }
+
+        // Update every second if showing seconds or time is less than 5 minutes;
+        // otherwise update every minute (and switch to 1s once it drops under 5 min).
+        var interval = (ShowSeconds || remaining <= 300) ? 1000 : 60000;
+        if (_updateTimer != null && _currentIntervalMs == interval)
             return;
 
-        // Update every second if showing seconds or time is less than 5 minutes
-        // Otherwise update every minute
-        var interval = (ShowSeconds || remaining <= 300) ? 1000 : 60000;
+        StopUpdateTimer();
+        _currentIntervalMs = interval;
 
         _updateTimer = new System.Threading.Timer(async _ =>
         {
-            await InvokeAsync(() =>
+            if (_disposed) return;
+            try
             {
-                UpdateDisplayText();
-                StateHasChanged();
-            });
+                await InvokeAsync(() =>
+                {
+                    if (_disposed) return;
+                    UpdateDisplayText();
+                    // Transition from 60s ticks to 1s ticks when crossing the 5-minute mark
+                    if (Timer != null && _currentIntervalMs != 1000 && (Timer.ReadyAt - DateTime.UtcNow).TotalSeconds <= 300)
+                    {
+                        StartUpdateTimer();
+                    }
+                    StateHasChanged();
+                });
+            }
+            catch (ObjectDisposedException)
+            {
+                // Component disposed mid-tick
+            }
+            catch (Exception)
+            {
+                // Ignore transient circuit teardown errors
+            }
         }, null, interval, interval);
     }
 
@@ -161,10 +185,12 @@
     {
         _updateTimer?.Dispose();
         _updateTimer = null;
+        _currentIntervalMs = 0;
     }
 
     public void Dispose()
     {
+        _disposed = true;
         StopUpdateTimer();
     }
 }

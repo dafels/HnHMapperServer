@@ -72,13 +72,27 @@
 
         <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-6">
             <MudTabPanel Text="Maps" Icon="@Icons.Material.Filled.Map">
-                <MudTable T="MapInfoModel" Items="@_mapData.Maps" Hover="true" Dense="true">
+                <MudTable T="MapInfoModel" Items="@FilteredMaps" Hover="true" Dense="true" RowsPerPage="25">
+                    <ToolBarContent>
+                        <MudTextField T="string"
+                                      @bind-Value="_mapSearch"
+                                      Placeholder="Search map name or ID..."
+                                      Clearable="true"
+                                      Immediate="true"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      IconSize="Size.Medium"
+                                      Class="mt-0"
+                                      Style="max-width: 280px;" />
+                        <MudSpacer />
+                        <MudText Typo="Typo.body2" Class="ck-text-secondary">@_mapData.Maps.Count maps</MudText>
+                    </ToolBarContent>
                     <HeaderContent>
-                        <MudTh>Map ID</MudTh>
-                        <MudTh>Name</MudTh>
-                        <MudTh>Priority</MudTh>
-                        <MudTh>Main Map</MudTh>
-                        <MudTh>Revision</MudTh>
+                        <MudTh><MudTableSortLabel T="MapInfoModel" SortBy="@(x => x.ID)">Map ID</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MapInfoModel" SortBy="@(x => x.MapInfo.Name)">Name</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MapInfoModel" SortBy="@(x => x.MapInfo.Priority)">Priority</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MapInfoModel" SortBy="@(x => x.MapInfo.IsMainMap)">Main Map</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MapInfoModel" SortBy="@(x => x.MapInfo.Revision)">Revision</MudTableSortLabel></MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="Map ID">@context.ID</MudTd>
@@ -92,22 +106,38 @@
                         </MudTd>
                         <MudTd DataLabel="Revision">@context.MapInfo.Revision</MudTd>
                     </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No maps match your search.</MudText>
+                    </NoRecordsContent>
+                    <PagerContent>
+                        <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                    </PagerContent>
                 </MudTable>
             </MudTabPanel>
 
             <MudTabPanel Text="Game Markers" Icon="@Icons.Material.Filled.LocationOn">
-                <MudTable T="MarkerModel" Items="@_mapData.Markers" Hover="true" Dense="true">
+                <MudTable T="MarkerModel" Items="@FilteredMarkers" Hover="true" Dense="true" RowsPerPage="50">
                     <ToolBarContent>
+                        <MudTextField T="string"
+                                      @bind-Value="_markerSearch"
+                                      Placeholder="Search marker name..."
+                                      Clearable="true"
+                                      Immediate="true"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      IconSize="Size.Medium"
+                                      Class="mt-0"
+                                      Style="max-width: 280px;" />
                         <MudSpacer />
-                        <MudText Typo="Typo.body2">Showing @_mapData.Markers.Count markers</MudText>
+                        <MudText Typo="Typo.body2" Class="ck-text-secondary">@_mapData.Markers.Count markers</MudText>
                     </ToolBarContent>
                     <HeaderContent>
-                        <MudTh>ID</MudTh>
-                        <MudTh>Name</MudTh>
-                        <MudTh>Map ID</MudTh>
+                        <MudTh><MudTableSortLabel T="MarkerModel" SortBy="@(x => x.Id)">ID</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MarkerModel" SortBy="@(x => x.Name)">Name</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MarkerModel" SortBy="@(x => x.Map)">Map ID</MudTableSortLabel></MudTh>
                         <MudTh>Position</MudTh>
-                        <MudTh>Ready</MudTh>
-                        <MudTh>Hidden</MudTh>
+                        <MudTh><MudTableSortLabel T="MarkerModel" SortBy="@(x => x.Ready)">Ready</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="MarkerModel" SortBy="@(x => x.Hidden)">Hidden</MudTableSortLabel></MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="ID">@context.Id</MudTd>
@@ -115,7 +145,7 @@
                             @if (!string.IsNullOrEmpty(context.Image))
                             {
                                 <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
-                                    <img src="@context.Image" alt="@context.Name" style="width: 24px; height: 24px;" />
+                                    <img src="@NormalizeIconUrl(context.Image)" alt="@context.Name" style="width: 24px; height: 24px; object-fit: contain;" loading="lazy" />
                                     <span>@context.Name</span>
                                 </MudStack>
                             }
@@ -138,23 +168,39 @@
                             }
                         </MudTd>
                     </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No markers match your search.</MudText>
+                    </NoRecordsContent>
+                    <PagerContent>
+                        <MudTablePager PageSizeOptions="new[] { 25, 50, 100, 200 }" />
+                    </PagerContent>
                 </MudTable>
             </MudTabPanel>
 
             <MudTabPanel Text="Custom Markers" Icon="@Icons.Material.Filled.PushPin">
-                <MudTable T="CustomMarkerData" Items="@_customMarkers" Hover="true" Dense="true">
+                <MudTable T="CustomMarkerData" Items="@FilteredCustomMarkers" Hover="true" Dense="true" RowsPerPage="50">
                     <ToolBarContent>
+                        <MudTextField T="string"
+                                      @bind-Value="_customMarkerSearch"
+                                      Placeholder="Search title, description, or creator..."
+                                      Clearable="true"
+                                      Immediate="true"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      IconSize="Size.Medium"
+                                      Class="mt-0"
+                                      Style="max-width: 320px;" />
                         <MudSpacer />
-                        <MudText Typo="Typo.body2">Showing @_customMarkers.Count custom markers</MudText>
+                        <MudText Typo="Typo.body2" Class="ck-text-secondary">@_customMarkers.Count custom markers</MudText>
                     </ToolBarContent>
                     <HeaderContent>
-                        <MudTh>ID</MudTh>
-                        <MudTh>Title</MudTh>
-                        <MudTh>Map ID</MudTh>
+                        <MudTh><MudTableSortLabel T="CustomMarkerData" SortBy="@(x => x.Id)">ID</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="CustomMarkerData" SortBy="@(x => x.Title)">Title</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="CustomMarkerData" SortBy="@(x => x.MapId)">Map ID</MudTableSortLabel></MudTh>
                         <MudTh>Location</MudTh>
                         <MudTh>Icon</MudTh>
-                        <MudTh>Created By</MudTh>
-                        <MudTh>Placed</MudTh>
+                        <MudTh><MudTableSortLabel T="CustomMarkerData" SortBy="@(x => x.CreatedBy)">Created By</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="CustomMarkerData" SortBy="@(x => x.PlacedAt)" InitialDirection="SortDirection.Descending">Placed</MudTableSortLabel></MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="ID">@context.Id</MudTd>
@@ -163,7 +209,7 @@
                                 <MudText Typo="Typo.body2">@context.Title</MudText>
                                 @if (!string.IsNullOrEmpty(context.Description))
                                 {
-                                    <MudText Typo="Typo.caption" Class="text-muted">@context.Description</MudText>
+                                    <MudText Typo="Typo.caption" Class="ck-text-secondary">@context.Description</MudText>
                                 }
                             </MudStack>
                         </MudTd>
@@ -172,12 +218,18 @@
                         <MudTd DataLabel="Icon">
                             @if (!string.IsNullOrEmpty(context.Icon))
                             {
-                                <img src="@context.Icon" alt="Icon" style="width: 24px; height: 24px;" />
+                                <img src="@NormalizeIconUrl(context.Icon)" alt="Icon" style="width: 24px; height: 24px; object-fit: contain;" loading="lazy" />
                             }
                         </MudTd>
                         <MudTd DataLabel="Created By">@context.CreatedBy</MudTd>
                         <MudTd DataLabel="Placed">@context.PlacedAt.ToString("yyyy-MM-dd HH:mm")</MudTd>
                     </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No custom markers match your search.</MudText>
+                    </NoRecordsContent>
+                    <PagerContent>
+                        <MudTablePager PageSizeOptions="new[] { 25, 50, 100, 200 }" />
+                    </PagerContent>
                 </MudTable>
             </MudTabPanel>
         </MudTabs>
@@ -202,6 +254,40 @@
     private bool _isLoading = true;
     private string? _error;
     private string _tenantName = "";
+    private string _mapSearch = string.Empty;
+    private string _markerSearch = string.Empty;
+    private string _customMarkerSearch = string.Empty;
+
+    private IEnumerable<MapInfoModel> FilteredMaps => _mapData == null
+        ? Enumerable.Empty<MapInfoModel>()
+        : string.IsNullOrWhiteSpace(_mapSearch)
+            ? _mapData.Maps
+            : _mapData.Maps.Where(m => m.MapInfo.Name.Contains(_mapSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                                    || m.ID.ToString().Contains(_mapSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<MarkerModel> FilteredMarkers => _mapData == null
+        ? Enumerable.Empty<MarkerModel>()
+        : string.IsNullOrWhiteSpace(_markerSearch)
+            ? _mapData.Markers
+            : _mapData.Markers.Where(m => m.Name.Contains(_markerSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<CustomMarkerData> FilteredCustomMarkers => string.IsNullOrWhiteSpace(_customMarkerSearch)
+        ? _customMarkers
+        : _customMarkers.Where(m => m.Title.Contains(_customMarkerSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                                 || (m.Description?.Contains(_customMarkerSearch.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)
+                                 || m.CreatedBy.Contains(_customMarkerSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private static string NormalizeIconUrl(string icon)
+    {
+        var path = icon.StartsWith('/') ? icon : "/" + icon;
+        if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            && !path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+            && !path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            path += ".png";
+        }
+        return path;
+    }
 
     protected override async Task OnInitializedAsync()
     {

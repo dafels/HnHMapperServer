@@ -46,7 +46,9 @@ public static class MapAdminEndpoints
         int pageSize,
         string? search,
         ApplicationDbContext db,
-        ITenantContextAccessor tenantContext)
+        ITenantContextAccessor tenantContext,
+        string? sortBy = null,
+        bool sortDesc = false)
     {
         var tenantId = tenantContext.GetCurrentTenantId();
         if (string.IsNullOrEmpty(tenantId))
@@ -59,22 +61,14 @@ public static class MapAdminEndpoints
         if (pageSize < 1) pageSize = 25;
         if (pageSize > 100) pageSize = 100;
 
-        // Tenant filter + optional search; static queries (count and page) so they can be precompiled.
+        // One static query (tenant + optional search) so it can be precompiled for Native AOT,
+        // then sort + page in memory (a single tenant has a small number of maps).
         var term = string.IsNullOrWhiteSpace(search) ? null : search;
         var skip = (page - 1) * pageSize;
 
-        var totalCount = await db.Maps
+        var allMaps = await db.Maps
             .AsNoTracking()
             .Where(m => m.TenantId == tenantId && (term == null || m.Name.Contains(term)))
-            .CountAsync();
-
-        var maps = await db.Maps
-            .AsNoTracking()
-            .Where(m => m.TenantId == tenantId && (term == null || m.Name.Contains(term)))
-            .OrderBy(m => m.Priority)
-            .ThenBy(m => m.Id)
-            .Skip(skip)
-            .Take(pageSize)
             .Select(m => new AdminMapDto
             {
                 Id = m.Id,
@@ -85,6 +79,22 @@ public static class MapAdminEndpoints
                 DefaultStartY = m.DefaultStartY
             })
             .ToListAsync();
+
+        var totalCount = allMaps.Count;
+
+        IEnumerable<AdminMapDto> sorted = (sortBy?.ToLowerInvariant()) switch
+        {
+            "id" => sortDesc ? allMaps.OrderByDescending(m => m.Id) : allMaps.OrderBy(m => m.Id),
+            "name" => sortDesc ? allMaps.OrderByDescending(m => m.Name, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Id) : allMaps.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Id),
+            "priority" => sortDesc ? allMaps.OrderByDescending(m => m.Priority).ThenBy(m => m.Id) : allMaps.OrderBy(m => m.Priority).ThenBy(m => m.Id),
+            "hidden" => sortDesc ? allMaps.OrderByDescending(m => m.Hidden).ThenBy(m => m.Id) : allMaps.OrderBy(m => m.Hidden).ThenBy(m => m.Id),
+            _ => allMaps.OrderBy(m => m.Priority).ThenBy(m => m.Id)
+        };
+
+        var maps = sorted
+            .Skip(skip)
+            .Take(pageSize)
+            .ToList();
 
         return Results.Ok(new PagedResult<AdminMapDto>
         {

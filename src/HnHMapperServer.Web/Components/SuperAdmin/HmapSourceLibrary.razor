@@ -115,15 +115,28 @@
         }
         else
         {
-            <MudText Typo="Typo.subtitle1">Available Sources (@_sources.Count)</MudText>
-            <MudTable T="HmapSourceDto" Items="@_sources" Hover="true" Dense="true">
+            <MudTable T="HmapSourceDto" Items="@FilteredSources" Hover="true" Dense="true" RowsPerPage="25">
+                <ToolBarContent>
+                    <MudTextField T="string"
+                                  @bind-Value="_searchString"
+                                  Placeholder="Search source name, filename, or uploader..."
+                                  Clearable="true"
+                                  Immediate="true"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  IconSize="Size.Medium"
+                                  Class="mt-0"
+                                  Style="max-width: 340px;" />
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary">@_sources.Count sources</MudText>
+                </ToolBarContent>
                 <HeaderContent>
-                    <MudTh>Name</MudTh>
-                    <MudTh>File</MudTh>
-                    <MudTh>Grids</MudTh>
+                    <MudTh><MudTableSortLabel T="HmapSourceDto" SortBy="@(x => x.Name)">Name</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="HmapSourceDto" SortBy="@(x => x.FileName)">File</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="HmapSourceDto" SortBy="@(x => x.TotalGrids ?? -1)">Grids</MudTableSortLabel></MudTh>
                     <MudTh>Bounds</MudTh>
-                    <MudTh>Uploaded</MudTh>
-                    <MudTh>Used By</MudTh>
+                    <MudTh><MudTableSortLabel T="HmapSourceDto" SortBy="@(x => x.UploadedAt)" InitialDirection="SortDirection.Descending">Uploaded</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="HmapSourceDto" SortBy="@(x => GetUsageCount(x.Id))">Used By</MudTableSortLabel></MudTh>
                     <MudTh>Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -132,7 +145,7 @@
                     </MudTd>
                     <MudTd DataLabel="File">
                         <MudText Typo="Typo.body2">@context.FileName</MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">@context.FileSizeDisplay</MudText>
+                        <MudText Typo="Typo.caption" Class="ck-text-secondary">@context.FileSizeDisplay</MudText>
                     </MudTd>
                     <MudTd DataLabel="Grids">
                         @if (context.IsAnalyzed)
@@ -140,7 +153,7 @@
                             <MudText Typo="Typo.body2">@context.TotalGrids?.ToString("N0")</MudText>
                             @if (context.SegmentCount > 1)
                             {
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">@context.SegmentCount segments</MudText>
+                                <MudText Typo="Typo.caption" Class="ck-text-secondary">@context.SegmentCount segments</MudText>
                             }
                         }
                         else
@@ -154,20 +167,20 @@
                             <MudText Typo="Typo.body2">
                                 X: @context.MinX to @context.MaxX
                             </MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            <MudText Typo="Typo.caption" Class="ck-text-secondary">
                                 Y: @context.MinY to @context.MaxY
                             </MudText>
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">—</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Uploaded">
                         <MudText Typo="Typo.body2">@context.UploadedAt.ToString("yyyy-MM-dd")</MudText>
                         @if (!string.IsNullOrEmpty(context.UploadedBy))
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">by @context.UploadedBy</MudText>
+                            <MudText Typo="Typo.caption" Class="ck-text-secondary">by @context.UploadedBy</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Used By">
@@ -204,6 +217,12 @@
                         </MudStack>
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No HMap sources match your search.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                </PagerContent>
             </MudTable>
         }
     </MudStack>
@@ -213,6 +232,13 @@
     private List<HmapSourceDto> _sources = new();
     private Dictionary<int, int> _sourceUsageCounts = new();
     private bool _isLoading = true;
+    private string _searchString = string.Empty;
+
+    private IEnumerable<HmapSourceDto> FilteredSources => string.IsNullOrWhiteSpace(_searchString)
+        ? _sources
+        : _sources.Where(s => s.Name.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase)
+                           || s.FileName.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase)
+                           || (s.UploadedBy?.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
     private bool _isUploading = false;
     private bool _isAnalyzing = false;
     private int _uploadProgress = 0;

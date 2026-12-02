@@ -28,10 +28,10 @@
         {
             <MudTable T="PublicMapHmapSourceDto" Items="@_sources" Dense="true" Hover="true" Class="mb-4">
                 <HeaderContent>
-                    <MudTh>Priority</MudTh>
-                    <MudTh>Source</MudTh>
-                    <MudTh>Grids</MudTh>
-                    <MudTh>Contribution</MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapHmapSourceDto" SortBy="@(x => x.Priority)" InitialDirection="SortDirection.Ascending">Priority</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapHmapSourceDto" SortBy="@(x => x.HmapSourceName)">Source</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapHmapSourceDto" SortBy="@(x => x.TotalGrids ?? -1)">Grids</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapHmapSourceDto" SortBy="@(x => x.NewGrids ?? -1)">Contribution</MudTableSortLabel></MudTh>
                     <MudTh>Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -50,7 +50,7 @@
                     </MudTd>
                     <MudTd DataLabel="Source">
                         <MudText Typo="Typo.body2">@context.HmapSourceName</MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">ID: @context.HmapSourceId</MudText>
+                        <MudText Typo="Typo.caption" Class="ck-text-secondary">ID: @context.HmapSourceId</MudText>
                     </MudTd>
                     <MudTd DataLabel="Grids">
                         @if (context.TotalGrids.HasValue)
@@ -58,14 +58,14 @@
                             <MudText Typo="Typo.body2">@context.TotalGrids?.ToString("N0")</MudText>
                             @if (context.MinX.HasValue)
                             {
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                <MudText Typo="Typo.caption" Class="ck-text-secondary">
                                     X: @context.MinX to @context.MaxX
                                 </MudText>
                             }
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">—</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Contribution">
@@ -85,7 +85,7 @@
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Not analyzed</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">Not analyzed</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Actions">

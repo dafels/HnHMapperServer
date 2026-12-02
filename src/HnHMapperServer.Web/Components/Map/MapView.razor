@@ -28,6 +28,7 @@
     [Parameter] public EventCallback<(int mapId, string coords)> OnRequestOverlays { get; set; }
     [Parameter] public EventCallback<(int mapId, List<RoadWaypointDto> waypoints)> OnRoadDrawingComplete { get; set; }
     [Parameter] public EventCallback<(int roadId, int screenX, int screenY)> OnRoadContextMenu { get; set; }
+    [Parameter] public EventCallback<(int mapId, int coordX, int coordY, int x, int y)> OnCreatePing { get; set; }
 
     private ElementReference mapElement;
     private IJSObjectReference? jsModule;
@@ -536,6 +537,17 @@
         if (OnRoadContextMenu.HasDelegate)
         {
             await OnRoadContextMenu.InvokeAsync((roadId, screenX, screenY));
+        }
+    }
+
+    [JSInvokable]
+    public async Task JsCreatePing(int mapId, int coordX, int coordY, int x, int y)
+    {
+        if (disposed) return;
+
+        if (OnCreatePing.HasDelegate)
+        {
+            await OnCreatePing.InvokeAsync((mapId, coordX, coordY, x, y));
         }
     }
 

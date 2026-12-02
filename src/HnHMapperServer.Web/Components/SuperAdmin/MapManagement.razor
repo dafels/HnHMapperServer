@@ -225,21 +225,22 @@
 <MudDataGrid T="AdminMapDto"
              @ref="dataGrid"
              ServerData="@LoadMapsAsync"
+             SortMode="SortMode.Single"
              Hover="true"
              Striped="true"
              Dense="true"
-             Elevation="0"
-             Loading="@isLoading">
+             Elevation="0">
     <ToolBarContent>
         <MudTextField T="string"
-                      @bind-Value="searchText"
+                      Value="@searchText"
+                      ValueChanged="OnSearchChanged"
                       Placeholder="Search maps..."
+                      Clearable="true"
                       Adornment="Adornment.Start"
                       AdornmentIcon="@Icons.Material.Filled.Search"
                       IconSize="Size.Medium"
                       Immediate="true"
                       DebounceInterval="300"
-                      OnDebounceIntervalElapsed="@(() => dataGrid?.ReloadServerData())"
                       Class="mt-0" />
     </ToolBarContent>
     <NoRecordsContent>
@@ -256,7 +257,7 @@
     <Columns>
         <PropertyColumn Property="x => x.Id" Title="ID" />
         <PropertyColumn Property="x => x.Name" Title="Name" />
-        <TemplateColumn Title="Hidden">
+        <PropertyColumn Property="x => x.Hidden" Title="Status">
             <CellTemplate>
                 @if (context.Item.Hidden)
                 {
@@ -267,9 +268,9 @@
                     <MudChip T="string" Size="Size.Small" Color="Color.Success" Icon="@Icons.Material.Filled.Visibility">Visible</MudChip>
                 }
             </CellTemplate>
-        </TemplateColumn>
+        </PropertyColumn>
         <PropertyColumn Property="x => x.Priority" Title="Priority" />
-        <TemplateColumn Title="Actions" CellStyle="text-align: right;">
+        <TemplateColumn Title="Actions" Sortable="false" Filterable="false" CellStyle="text-align: right;">
             <CellTemplate>
                 <MudIconButton Icon="@Icons.Material.Filled.Edit"
                                Color="Color.Primary"
@@ -706,8 +707,18 @@
         public double ItemsPerSecond { get; set; }
     }
 
+    private async Task OnSearchChanged(string? value)
+    {
+        searchText = value;
+        if (dataGrid != null)
+        {
+            dataGrid.CurrentPage = 0;
+            await dataGrid.ReloadServerData();
+        }
+    }
+
     /// <summary>
-    /// Server-side data loader for MudDataGrid pagination.
+    /// Server-side data loader for MudDataGrid pagination and sorting.
     /// </summary>
     private async Task<GridData<AdminMapDto>> LoadMapsAsync(GridState<AdminMapDto> state, CancellationToken cancellationToken)
     {
@@ -721,12 +732,16 @@
             if (!string.IsNullOrWhiteSpace(searchText))
                 url += $"&search={Uri.EscapeDataString(searchText)}";
 
+            var sort = state.SortDefinitions.FirstOrDefault();
+            if (sort != null && !string.IsNullOrEmpty(sort.SortBy))
+                url += $"&sortBy={Uri.EscapeDataString(sort.SortBy)}&sortDesc={(sort.Descending ? "true" : "false")}";
+
             var httpClient = HttpClientFactory.CreateClient("API");
-            var response = await httpClient.GetAsync(url);
+            var response = await httpClient.GetAsync(url, cancellationToken);
 
             if (response.IsSuccessStatusCode)
             {
-                var result = await response.Content.ReadFromJsonAsync<PagedResult<AdminMapDto>>();
+                var result = await response.Content.ReadFromJsonAsync<PagedResult<AdminMapDto>>(cancellationToken);
                 return new GridData<AdminMapDto>
                 {
                     Items = result?.Items ?? new(),
@@ -742,6 +757,10 @@
                 Snackbar.Add($"Failed to load maps: {response.StatusCode}", Severity.Error);
             }
 
+            return new GridData<AdminMapDto> { Items = new List<AdminMapDto>(), TotalItems = 0 };
+        }
+        catch (OperationCanceledException)
+        {
             return new GridData<AdminMapDto> { Items = new List<AdminMapDto>(), TotalItems = 0 };
         }
         catch (HttpRequestException ex)

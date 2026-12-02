@@ -32,16 +32,32 @@
         }
         else
         {
-            <MudTable Items="_unassignedUsers"
+            <MudTable T="UnassignedUserDto"
+                      Items="@FilteredUnassignedUsers"
                       Hover="true"
                       Breakpoint="Breakpoint.Sm"
                       Dense="true"
                       Elevation="0"
+                      RowsPerPage="25"
                       Class="mt-2">
+                <ToolBarContent>
+                    <MudTextField T="string"
+                                  @bind-Value="_searchString"
+                                  Placeholder="Search username or Discord name..."
+                                  Clearable="true"
+                                  Immediate="true"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  IconSize="Size.Medium"
+                                  Class="mt-0"
+                                  Style="max-width: 300px;" />
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary">@_unassignedUsers.Count unassigned</MudText>
+                </ToolBarContent>
                 <HeaderContent>
-                    <MudTh>Username</MudTh>
-                    <MudTh>Discord</MudTh>
-                    <MudTh>Registered</MudTh>
+                    <MudTh><MudTableSortLabel T="UnassignedUserDto" SortBy="@(x => x.Username)">Username</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="UnassignedUserDto" SortBy="@(x => x.DiscordName ?? string.Empty)">Discord</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="UnassignedUserDto" SortBy="@(x => x.RegisteredAt ?? DateTime.MinValue)" InitialDirection="SortDirection.Descending">Registered</MudTableSortLabel></MudTh>
                     <MudTh Style="text-align: right;">Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -56,7 +72,7 @@
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">—</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">—</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Registered">
@@ -66,7 +82,7 @@
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Unknown</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">Unknown</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Actions" Style="text-align: right;">
@@ -88,6 +104,12 @@
                         </MudStack>
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No unassigned users match your search.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                </PagerContent>
             </MudTable>
         }
 
@@ -106,6 +128,12 @@
     private List<UnassignedUserDto> _unassignedUsers = new();
     private List<TenantListDto> _tenants = new();
     private bool _loading = true;
+    private string _searchString = string.Empty;
+
+    private IEnumerable<UnassignedUserDto> FilteredUnassignedUsers => string.IsNullOrWhiteSpace(_searchString)
+        ? _unassignedUsers
+        : _unassignedUsers.Where(u => u.Username.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase)
+                                   || (u.DiscordName?.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
 
     protected override async Task OnInitializedAsync()
     {

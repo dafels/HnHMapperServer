@@ -25,7 +25,9 @@ public static class SuperadminAccountEndpoints
         string? method = null,
         string? source = null,
         bool noTenant = false,
-        string? tenantId = null)
+        string? tenantId = null,
+        string? sortBy = null,
+        bool sortDesc = true)
     {
         var result = await overview.GetAccountsAsync(new AccountOverviewQuery
         {
@@ -35,7 +37,9 @@ public static class SuperadminAccountEndpoints
             Method = method,
             Source = source,
             NoTenant = noTenant,
-            TenantId = tenantId
+            TenantId = tenantId,
+            SortBy = sortBy,
+            SortDesc = sortDesc
         });
         return Results.Ok(result);
     }

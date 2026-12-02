@@ -20,6 +20,7 @@
               Value="@roadFilter"
               ValueChanged="@OnFilterChanged"
               Placeholder="Filter roads..."
+              Clearable="true"
               Adornment="Adornment.Start"
               AdornmentIcon="@Icons.Material.Outlined.Search"
               Variant="Variant.Outlined"
@@ -29,7 +30,7 @@
 
 @if (GetFilteredRoads().Any())
 {
-    <MudText Typo="Typo.caption" Class="mb-2">@GetFilteredRoads().Count() road(s)</MudText>
+    <MudText Typo="Typo.caption" Class="mb-2 ck-text-secondary">@GetFilteredRoads().Count() road(s)</MudText>
     <MudList T="string" Dense="true">
         @foreach (var road in GetFilteredRoads())
         {
@@ -40,10 +41,10 @@
                             <div style="width: 12px; height: 12px; border-radius: 50%; background-color: @GetRoadColor(road.Id); flex-shrink: 0;"></div>
                             <MudText Typo="Typo.body2" Style="overflow: hidden; text-overflow: ellipsis;">@road.Name</MudText>
                         </MudStack>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        <MudText Typo="Typo.caption" Class="ck-text-secondary">
                             @GetMapName(road.MapId) • @road.WaypointCount waypoint(s) • @road.RelativeTime
                         </MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Tertiary" Class="mt-1">
+                        <MudText Typo="Typo.caption" Class="mt-1 ck-text-secondary">
                             by @road.CreatedBy
                         </MudText>
                     </MudStack>

@@ -20,29 +20,43 @@
         </div>
 
         @* Filters *@
-        <MudPaper Elevation="2" Class="pa-3">
-            <MudGrid>
+        <MudPaper Elevation="0" Class="pa-3">
+            <MudGrid Class="align-center">
                 <MudItem xs="12" md="3">
-                    <MudTextField @bind-Value="_filterTenant"
+                    <MudTextField T="string"
+                                 Value="@_filterTenant"
+                                 ValueChanged="OnFilterTenantChanged"
                                  Label="Filter by Tenant"
                                  Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Immediate="true"
+                                 DebounceInterval="200"
                                  Clearable="true"
                                  Adornment="Adornment.Start"
                                  AdornmentIcon="@Icons.Material.Filled.Business" />
                 </MudItem>
                 <MudItem xs="12" md="3">
-                    <MudTextField @bind-Value="_filterUser"
-                                 Label="Filter by User"
+                    <MudTextField T="string"
+                                 Value="@_filterUser"
+                                 ValueChanged="OnFilterUserChanged"
+                                 Label="Filter by User or Entity"
                                  Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Immediate="true"
+                                 DebounceInterval="200"
                                  Clearable="true"
                                  Adornment="Adornment.Start"
                                  AdornmentIcon="@Icons.Material.Filled.Person" />
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudSelect @bind-Value="_filterAction"
+                <MudItem xs="12" md="4">
+                    <MudSelect T="string"
+                              Value="@_filterAction"
+                              ValueChanged="OnFilterActionChanged"
                               Label="Filter by Action"
                               Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
                               Clearable="true"
+                              Modal="false"
                               Adornment="Adornment.Start"
                               AdornmentIcon="@Icons.Material.Filled.FilterList">
                         <MudSelectItem Value="@("All")">All Actions</MudSelectItem>
@@ -56,13 +70,14 @@
                         <MudSelectItem Value="@("UserRemoved")">User Removed</MudSelectItem>
                     </MudSelect>
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudButton Variant="Variant.Filled"
-                              Color="Color.Secondary"
-                              OnClick="ApplyFilters"
-                              Disabled="@_isLoading"
+                <MudItem xs="12" md="2">
+                    <MudButton Variant="Variant.Outlined"
+                              Color="Color.Default"
+                              StartIcon="@Icons.Material.Filled.Clear"
+                              OnClick="ClearFilters"
+                              Disabled="@(string.IsNullOrWhiteSpace(_filterTenant) && string.IsNullOrWhiteSpace(_filterUser) && (string.IsNullOrEmpty(_filterAction) || _filterAction == "All"))"
                               FullWidth="true">
-                        Apply Filters
+                        Clear
                     </MudButton>
                 </MudItem>
             </MudGrid>
@@ -86,13 +101,13 @@
         }
         else
         {
-            <MudTable Items="@_filteredLogs" Hover="true" Dense="true" FixedHeader="true" Height="600px">
+            <MudTable T="AuditLogDto" Items="@_filteredLogs" Hover="true" Dense="true" FixedHeader="true" Height="600px" RowsPerPage="25">
                 <HeaderContent>
-                    <MudTh>Timestamp</MudTh>
-                    <MudTh>Tenant</MudTh>
-                    <MudTh>User</MudTh>
-                    <MudTh>Action</MudTh>
-                    <MudTh>Entity</MudTh>
+                    <MudTh><MudTableSortLabel T="AuditLogDto" SortBy="@(x => x.Timestamp)" InitialDirection="SortDirection.Descending">Timestamp</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="AuditLogDto" SortBy="@(x => x.TenantName ?? x.TenantId ?? "Global")">Tenant</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="AuditLogDto" SortBy="@(x => x.Username ?? "System")">User</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="AuditLogDto" SortBy="@(x => x.Action)">Action</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="AuditLogDto" SortBy="@(x => $"{x.EntityType} {x.EntityId}")">Entity</MudTableSortLabel></MudTh>
                     <MudTh>Details</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -103,13 +118,13 @@
                         @if (!string.IsNullOrEmpty(context.TenantName))
                         {
                             <MudText Typo="Typo.body2">@context.TenantName</MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            <MudText Typo="Typo.caption" Class="ck-text-secondary">
                                 <code>@context.TenantId</code>
                             </MudText>
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Global</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">Global</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="User">
@@ -138,10 +153,13 @@
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">—</MudText>
                         }
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No audit logs match the current filters.</MudText>
+                </NoRecordsContent>
                 <PagerContent>
                     <MudTablePager PageSizeOptions="new int[] { 25, 50, 100 }" />
                 </PagerContent>
@@ -158,7 +176,33 @@
 
     private string? _filterTenant;
     private string? _filterUser;
-    private string _filterAction = "All";
+    private string? _filterAction = "All";
+
+    private void OnFilterTenantChanged(string? value)
+    {
+        _filterTenant = value;
+        ApplyFilters();
+    }
+
+    private void OnFilterUserChanged(string? value)
+    {
+        _filterUser = value;
+        ApplyFilters();
+    }
+
+    private void OnFilterActionChanged(string? value)
+    {
+        _filterAction = string.IsNullOrEmpty(value) ? "All" : value;
+        ApplyFilters();
+    }
+
+    private void ClearFilters()
+    {
+        _filterTenant = null;
+        _filterUser = null;
+        _filterAction = "All";
+        ApplyFilters();
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -220,11 +264,14 @@
                            || log.TenantId?.Contains(_filterTenant, StringComparison.OrdinalIgnoreCase) == true);
         }
 
-        // Filter by user
+        // Filter by user or entity
         if (!string.IsNullOrWhiteSpace(_filterUser))
         {
+            var term = _filterUser.Trim();
             filteredLogs = filteredLogs
-                .Where(log => log.Username?.Contains(_filterUser, StringComparison.OrdinalIgnoreCase) == true);
+                .Where(log => log.Username?.Contains(term, StringComparison.OrdinalIgnoreCase) == true
+                           || log.EntityType?.Contains(term, StringComparison.OrdinalIgnoreCase) == true
+                           || log.EntityId?.Contains(term, StringComparison.OrdinalIgnoreCase) == true);
         }
 
         // Filter by action

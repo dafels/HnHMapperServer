@@ -14,9 +14,43 @@
 /* Toolbar and panels scroll away with the page — deliberately NOT sticky:
    pinned over the table they covered half the screen (tried and reverted). */
 .cookbook-toolbar {
-    padding: 12px 16px 8px 16px;
-    border-radius: 8px;
+    padding: 14px 16px 12px 16px;
+    border-radius: 12px;
     margin-bottom: 12px;
+}
+
+/* Crisp white-tinted inputs inside the Cookbook toolbar for readability over frosted glass */
+.cookbook-toolbar ::deep .mud-input-outlined-border {
+    border-color: rgba(44, 62, 80, 0.18);
+}
+
+.cookbook-toolbar ::deep .mud-input-control-input-container {
+    background: rgba(255, 255, 255, 0.72);
+    border-radius: 6px;
+}
+
+/* Light divider separating the Search/Quality controls from the filter chip rows */
+.cookbook-toolbar > ::deep .mud-grid {
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(44, 62, 80, 0.09);
+    margin-bottom: 2px;
+}
+
+.builder-toggle {
+    align-self: flex-start;
+    margin-top: 6px;
+}
+
+.row-action-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+}
+
+.prep-compare-scroll {
+    overflow-x: auto;
+    max-width: 100%;
 }
 
 /* Active threshold-condition chips: sits directly under the builder rows,
@@ -1138,4 +1172,56 @@
     padding-left: 7px;
     padding-right: 7px;
     font-size: 0.72rem;
+}
+
+/* Keep table row icon buttons compact and preserve semantic colors */
+.cookbook-page ::deep .star-cell .mud-icon-button,
+.cookbook-page ::deep .variant-actions .mud-icon-button,
+.cookbook-page ::deep .add-menu .mud-icon-button {
+    padding: 4px;
+}
+
+.cookbook-page ::deep .star-on,
+.cookbook-page ::deep .star-on .mud-icon-root {
+    color: var(--ck-gold-icon) !important;
+}
+
+.cookbook-page ::deep .share-btn.shared,
+.cookbook-page ::deep .share-btn.shared .mud-icon-root {
+    color: #1c76c4 !important;
+}
+
+.cookbook-page ::deep .variant-actions {
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+/* Ensure catalog table scrolls smoothly horizontally when 20 stat columns are shown */
+.cookbook-page ::deep .mud-table-container {
+    overflow-x: auto;
+}
+
+/* Mobile & narrow screen refinements */
+@media (max-width: 768px) {
+    .cookbook-toolbar {
+        padding: 10px 12px 8px 12px;
+    }
+
+    .chips-label {
+        min-width: 100%;
+        margin-bottom: -2px;
+    }
+
+    .columns-toggle {
+        margin-left: 0;
+    }
+
+    .food-detail-inner {
+        padding: 12px 14px;
+        gap: 16px;
+    }
+
+    .panel-name-btn {
+        max-width: 140px;
+    }
 }

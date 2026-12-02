@@ -6,7 +6,8 @@
 @* RoadViewModel is in HnHMapperServer.Web.Models *@
 
 <!-- Right-anchored drawer for all sidebar functionality -->
-<MudDrawer @bind-Open="@IsOpen"
+<MudDrawer Open="@IsOpen"
+           OpenChanged="@IsOpenChanged"
            Anchor="Anchor.End"
            Variant="DrawerVariant.Persistent"
            Width="min(400px, 85vw)"
@@ -14,7 +15,7 @@
            ClipMode="DrawerClipMode.Never"
            Class="map-sidebar">
     <MudDrawerHeader Class="drawer-header">
-        <MudPaper Elevation="0" Class="pa-2">
+        <MudPaper Elevation="0" Class="pa-1" Style="width: 100%;">
             <!-- Close button for mobile (visible only on small screens) -->
             <div class="mobile-close-button">
                 <MudIconButton Icon="@Icons.Material.Filled.Close"
@@ -22,117 +23,108 @@
                                OnClick="@(() => IsOpenChanged.InvokeAsync(false))"
                                aria-label="Close sidebar"
                                title="Close sidebar"
-                               Size="Size.Large" />
+                               Size="Size.Medium" />
             </div>
-            
-            <MudGrid Spacing="2">
+
+            @{
+                var visibleMarkersCount = Markers.Count(m => !m.Hidden);
+            }
+            <MudGrid Spacing="1">
                 <!-- Players Button -->
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudButton OnClick="@(() => OnModeChanged.InvokeAsync(SidebarMode.Players))"
                                Variant="@(CurrentMode == SidebarMode.Players ? Variant.Filled : Variant.Outlined)"
                                Color="@(CurrentMode == SidebarMode.Players ? Color.Primary : Color.Default)"
                                FullWidth="true"
-                               Size="Size.Large"
+                               Size="Size.Small"
                                Class="mode-button">
-                        <MudStack Spacing="1" AlignItems="AlignItems.Center" Style="width: 100%;">
-                            <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Medium" />
-                            <MudText Typo="Typo.caption" Style="font-weight: 500;">Players</MudText>
-                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text"
-                                     Style="@(Characters.Count > 0 ? "" : "visibility: hidden;")">
-                                @(Characters.Count > 0 ? Characters.Count.ToString() : "0")
-                            </MudChip>
-                        </MudStack>
+                        <div class="mode-button-inner">
+                            <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
+                            <span class="mode-button-label">
+                                Players@(Characters.Count > 0 ? $" ({Characters.Count})" : "")
+                            </span>
+                        </div>
                     </MudButton>
                 </MudItem>
 
                 <!-- Markers Button -->
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudButton OnClick="@(() => OnModeChanged.InvokeAsync(SidebarMode.Markers))"
                                Variant="@(CurrentMode == SidebarMode.Markers ? Variant.Filled : Variant.Outlined)"
                                Color="@(CurrentMode == SidebarMode.Markers ? Color.Primary : Color.Default)"
                                FullWidth="true"
-                               Size="Size.Large"
+                               Size="Size.Small"
                                Class="mode-button">
-                        <MudStack Spacing="1" AlignItems="AlignItems.Center" Style="width: 100%;">
-                            <MudIcon Icon="@Icons.Material.Filled.Place" Size="Size.Medium" />
-                            <MudText Typo="Typo.caption" Style="font-weight: 500;">Markers</MudText>
-                            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Text"
-                                     Style="@(Markers.Count(m => !m.Hidden) > 0 ? "" : "visibility: hidden;")">
-                                @(Markers.Count(m => !m.Hidden) > 0 ? Markers.Count(m => !m.Hidden).ToString() : "0")
-                            </MudChip>
-                        </MudStack>
+                        <div class="mode-button-inner">
+                            <MudIcon Icon="@Icons.Material.Filled.Place" Size="Size.Small" />
+                            <span class="mode-button-label">
+                                Markers@(visibleMarkersCount > 0 ? $" ({visibleMarkersCount})" : "")
+                            </span>
+                        </div>
                     </MudButton>
                 </MudItem>
 
                 <!-- Layers Button -->
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudButton OnClick="@(() => OnModeChanged.InvokeAsync(SidebarMode.Layers))"
                                Variant="@(CurrentMode == SidebarMode.Layers ? Variant.Filled : Variant.Outlined)"
                                Color="@(CurrentMode == SidebarMode.Layers ? Color.Primary : Color.Default)"
                                FullWidth="true"
-                               Size="Size.Large"
+                               Size="Size.Small"
                                Class="mode-button">
-                        <MudStack Spacing="1" AlignItems="AlignItems.Center" Style="width: 100%;">
-                            <MudIcon Icon="@Icons.Material.Filled.Layers" Size="Size.Medium" />
-                            <MudText Typo="Typo.caption" Style="font-weight: 500;">Layers</MudText>
-                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Text"
-                                     Style="visibility: hidden;">0</MudChip>
-                        </MudStack>
+                        <div class="mode-button-inner">
+                            <MudIcon Icon="@Icons.Material.Filled.Layers" Size="Size.Small" />
+                            <span class="mode-button-label">Layers</span>
+                        </div>
                     </MudButton>
                 </MudItem>
 
                 <!-- Maps Button -->
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudButton OnClick="@(() => OnModeChanged.InvokeAsync(SidebarMode.Maps))"
                                Variant="@(CurrentMode == SidebarMode.Maps ? Variant.Filled : Variant.Outlined)"
                                Color="@(CurrentMode == SidebarMode.Maps ? Color.Primary : Color.Default)"
                                FullWidth="true"
-                               Size="Size.Large"
+                               Size="Size.Small"
                                Class="mode-button">
-                        <MudStack Spacing="1" AlignItems="AlignItems.Center" Style="width: 100%;">
-                            <MudIcon Icon="@Icons.Material.Filled.Map" Size="Size.Medium" />
-                            <MudText Typo="Typo.caption" Style="font-weight: 500;">Maps</MudText>
-                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Text"
-                                     Style="visibility: hidden;">0</MudChip>
-                        </MudStack>
+                        <div class="mode-button-inner">
+                            <MudIcon Icon="@Icons.Material.Filled.Map" Size="Size.Small" />
+                            <span class="mode-button-label">Maps</span>
+                        </div>
                     </MudButton>
                 </MudItem>
 
                 <!-- Events Button -->
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudButton OnClick="@(() => OnModeChanged.InvokeAsync(SidebarMode.Events))"
                                Variant="@(CurrentMode == SidebarMode.Events ? Variant.Filled : Variant.Outlined)"
                                Color="@(CurrentMode == SidebarMode.Events ? Color.Primary : Color.Default)"
                                FullWidth="true"
-                               Size="Size.Large"
+                               Size="Size.Small"
                                Class="mode-button">
-                        <MudStack Spacing="1" AlignItems="AlignItems.Center" Style="width: 100%;">
-                            <MudIcon Icon="@Icons.Material.Filled.Timer" Size="Size.Medium" />
-                            <MudText Typo="Typo.caption" Style="font-weight: 500;">Events</MudText>
-                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text"
-                                     Style="@(Timers.Count > 0 ? "" : "visibility: hidden;")">
-                                @(Timers.Count > 0 ? Timers.Count.ToString() : "0")
-                            </MudChip>
-                        </MudStack>
+                        <div class="mode-button-inner">
+                            <MudIcon Icon="@Icons.Material.Filled.Timer" Size="Size.Small" />
+                            <span class="mode-button-label">
+                                Events@(Timers.Count > 0 ? $" ({Timers.Count})" : "")
+                            </span>
+                        </div>
                     </MudButton>
                 </MudItem>
 
                 <!-- Roads Button -->
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudButton OnClick="@(() => OnModeChanged.InvokeAsync(SidebarMode.Roads))"
                                Variant="@(CurrentMode == SidebarMode.Roads ? Variant.Filled : Variant.Outlined)"
                                Color="@(CurrentMode == SidebarMode.Roads ? Color.Primary : Color.Default)"
                                FullWidth="true"
-                               Size="Size.Large"
+                               Size="Size.Small"
                                Class="mode-button">
-                        <MudStack Spacing="1" AlignItems="AlignItems.Center" Style="width: 100%;">
-                            <MudIcon Icon="@Icons.Material.Filled.Timeline" Size="Size.Medium" />
-                            <MudText Typo="Typo.caption" Style="font-weight: 500;">Roads</MudText>
-                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text"
-                                     Style="@(Roads.Count > 0 ? "" : "visibility: hidden;")">
-                                @(Roads.Count > 0 ? Roads.Count.ToString() : "0")
-                            </MudChip>
-                        </MudStack>
+                        <div class="mode-button-inner">
+                            <MudIcon Icon="@Icons.Material.Filled.Timeline" Size="Size.Small" />
+                            <span class="mode-button-label">
+                                Roads@(Roads.Count > 0 ? $" ({Roads.Count})" : "")
+                            </span>
+                        </div>
                     </MudButton>
                 </MudItem>
             </MudGrid>

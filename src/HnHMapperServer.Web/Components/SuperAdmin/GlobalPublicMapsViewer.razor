@@ -43,15 +43,29 @@
         }
         else
         {
-            <MudTable T="PublicMapDto" Items="@_publicMaps" Hover="true" Dense="true">
+            <MudTable T="PublicMapDto" Items="@FilteredPublicMaps" Hover="true" Dense="true" RowsPerPage="25">
+                <ToolBarContent>
+                    <MudTextField T="string"
+                                  @bind-Value="_searchString"
+                                  Placeholder="Search public map name or slug..."
+                                  Clearable="true"
+                                  Immediate="true"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  IconSize="Size.Medium"
+                                  Class="mt-0"
+                                  Style="max-width: 300px;" />
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary">@_publicMaps.Count public maps</MudText>
+                </ToolBarContent>
                 <HeaderContent>
-                    <MudTh>Name</MudTh>
-                    <MudTh>Slug</MudTh>
-                    <MudTh>Status</MudTh>
-                    <MudTh>Generation</MudTh>
-                    <MudTh>Tiles</MudTh>
-                    <MudTh>Sources</MudTh>
-                    <MudTh>Last Generated</MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapDto" SortBy="@(x => x.Name)">Name</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapDto" SortBy="@(x => x.Id)">Slug</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapDto" SortBy="@(x => x.IsActive)">Status</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapDto" SortBy="@(x => x.GenerationStatus ?? string.Empty)">Generation</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapDto" SortBy="@(x => x.TileCount)">Tiles</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapDto" SortBy="@(x => x.Sources.Count)">Sources</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PublicMapDto" SortBy="@(x => x.LastGeneratedAt ?? DateTime.MinValue)">Last Generated</MudTableSortLabel></MudTh>
                     <MudTh>Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -104,7 +118,7 @@
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Never</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">Never</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Actions">
@@ -157,6 +171,12 @@
                         </MudStack>
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No public maps match your search.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                </PagerContent>
             </MudTable>
         }
 
@@ -174,6 +194,12 @@
     private bool _isLoading = true;
     private bool _hasRunningGenerations = false;
     private System.Timers.Timer? _pollTimer;
+    private string _searchString = string.Empty;
+
+    private IEnumerable<PublicMapDto> FilteredPublicMaps => string.IsNullOrWhiteSpace(_searchString)
+        ? _publicMaps
+        : _publicMaps.Where(m => m.Name.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase)
+                              || m.Id.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
     {

@@ -41,12 +41,26 @@
         }
         else
         {
-            <MudTable Items="@_pendingUsers" Hover="true" Dense="true">
+            <MudTable T="PendingUserDto" Items="@FilteredPendingUsers" Hover="true" Dense="true" RowsPerPage="25">
+                <ToolBarContent>
+                    <MudTextField T="string"
+                                  @bind-Value="_searchString"
+                                  Placeholder="Search pending username..."
+                                  Clearable="true"
+                                  Immediate="true"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  IconSize="Size.Medium"
+                                  Class="mt-0"
+                                  Style="max-width: 280px;" />
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary">@_pendingUsers.Count pending</MudText>
+                </ToolBarContent>
                 <HeaderContent>
-                    <MudTh>Username</MudTh>
-                    <MudTh>Registered</MudTh>
-                    <MudTh>Invitation Code</MudTh>
-                    <MudTh>Auto-Reject</MudTh>
+                    <MudTh><MudTableSortLabel T="PendingUserDto" SortBy="@(x => x.Username)">Username</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PendingUserDto" SortBy="@(x => x.RequestedAt)" InitialDirection="SortDirection.Descending">Registered</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PendingUserDto" SortBy="@(x => x.InvitationCode ?? string.Empty)">Invitation Code</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PendingUserDto" SortBy="@(x => x.DaysUntilAutoRejection)">Auto-Reject</MudTableSortLabel></MudTh>
                     <MudTh>Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -67,7 +81,7 @@
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
+                            <MudText Typo="Typo.body2" Class="ck-text-secondary">—</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Auto-Reject">
@@ -101,6 +115,12 @@
                         </MudStack>
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No pending users match your search.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                </PagerContent>
             </MudTable>
         }
     </MudStack>
@@ -110,6 +130,11 @@
     private List<PendingUserDto> _pendingUsers = new();
     private bool _isLoading = true;
     private string? _currentTenantId;
+    private string _searchString = string.Empty;
+
+    private IEnumerable<PendingUserDto> FilteredPendingUsers => string.IsNullOrWhiteSpace(_searchString)
+        ? _pendingUsers
+        : _pendingUsers.Where(u => u.Username.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
     {

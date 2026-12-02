@@ -16,11 +16,11 @@
     {
         <div class="map-loading">
             <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Large" Color="Color.Warning" Class="mb-4" />
-            <MudText Typo="Typo.h5" Class="mb-2">Waiting for Map Access</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">You don't have permission to view the map yet.</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">Contact an administrator to grant you Map access.</MudText>
+            <MudText Typo="Typo.h5" Class="mb-2" Style="color: #fff !important; text-shadow: none !important;">Waiting for Map Access</MudText>
+            <MudText Typo="Typo.body2" Style="color: rgba(255,255,255,0.78) !important;">You don't have permission to view the map yet.</MudText>
+            <MudText Typo="Typo.body2" Class="mb-4" Style="color: rgba(255,255,255,0.78) !important;">Contact an administrator to grant you Map access.</MudText>
             <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Small" />
-            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2">Checking for permission updates...</MudText>
+            <MudText Typo="Typo.caption" Class="mt-2" Style="color: rgba(255,255,255,0.68) !important;">Checking for permission updates...</MudText>
         </div>
     }
     else if (loadFailedMessage != null)
@@ -28,8 +28,8 @@
         @* Not a toast: the tab may be hidden while this loads, and a toast's dwell timer runs on the server *@
         <div class="map-loading">
             <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Large" Color="Color.Error" Class="mb-4" />
-            <MudText Typo="Typo.h5" Class="mb-2">The map failed to load</MudText>
-            <MudText Typo="Typo.body2" Class="mb-4">@loadFailedMessage</MudText>
+            <MudText Typo="Typo.h5" Class="mb-2" Style="color: #fff !important; text-shadow: none !important;">The map failed to load</MudText>
+            <MudText Typo="Typo.body2" Class="mb-4" Style="color: rgba(255,255,255,0.82) !important;">@loadFailedMessage</MudText>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="ReloadPage">Reload</MudButton>
         </div>
     }
@@ -37,7 +37,7 @@
     {
         <div class="map-loading">
             <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-            <MudText Typo="Typo.h6" Class="mt-4">Loading map...</MudText>
+            <MudText Typo="Typo.h6" Class="mt-4" Style="color: #fff !important; text-shadow: none !important;">Loading map...</MudText>
         </div>
     }
     else
@@ -112,13 +112,13 @@
                             title="Toggle menu" />
                 </MudBadge>
 
-                <!-- Following Indicator (floating) - positioned at top of map area -->
+                <!-- Following Indicator (floating) - positioned to the right of Leaflet zoom controls -->
                 @if (isFollowing && followingCharacterId.HasValue)
                 {
                     <MudChip T="string" Color="Color.Success"
                              OnClose="@StopFollowing"
                              CloseIcon="@Icons.Material.Filled.Close"
-                             Style="position: absolute; top: 16px; left: 16px; z-index: 1400;">
+                             Style="position: absolute; top: 12px; left: 60px; z-index: 1400;">
                         Following: @(allCharacters.FirstOrDefault(c => c.Id == followingCharacterId)?.Name ?? "Unknown")
                     </MudChip>
                 }
@@ -135,82 +135,77 @@
                     </MudChip>
                 }
 
-                <!-- Overlay Toggle Buttons - Top Left (below Leaflet zoom controls) -->
-                <div style="position: fixed; top: 160px; left: 16px; z-index: 1400; display: flex; flex-direction: column; gap: 8px;">
-                    <MudTooltip Text="Toggle Player Claims" Placement="Placement.Right">
+                <!-- Overlay Toggle Buttons - Left Rail (below Leaflet zoom controls, scrolls safely on short viewports) -->
+                <div class="map-overlay-toolbar">
+                    <MudTooltip Text="@(showPClaim ? "Player Claims: ON" : "Player Claims: OFF")" Placement="Placement.Right">
                         <MudButton OnClick="@TogglePClaim"
                                    Variant="Variant.Filled"
                                    Color="@(showPClaim ? Color.Error : Color.Default)"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <img src="/gfx/customicons/pclaim.png" alt="PClaim" style="width: 24px; height: 24px; @(showPClaim ? "" : "opacity: 0.5;")" />
+                                   Class="@($"overlay-toggle-btn {(showPClaim ? "active accent-error" : "")}")">
+                            <img src="/gfx/customicons/pclaim.png" alt="PClaim" class="overlay-toggle-img" />
                         </MudButton>
                     </MudTooltip>
 
-                    <MudTooltip Text="Toggle Village Claims" Placement="Placement.Right">
+                    <MudTooltip Text="@(showVClaim ? "Village Claims: ON" : "Village Claims: OFF")" Placement="Placement.Right">
                         <MudButton OnClick="@ToggleVClaim"
                                    Variant="Variant.Filled"
                                    Color="@(showVClaim ? Color.Warning : Color.Default)"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <img src="/gfx/customicons/vclaim.png" alt="VClaim" style="width: 24px; height: 24px; @(showVClaim ? "" : "opacity: 0.5;")" />
+                                   Class="@($"overlay-toggle-btn {(showVClaim ? "active accent-warning" : "")}")">
+                            <img src="/gfx/customicons/vclaim.png" alt="VClaim" class="overlay-toggle-img" />
                         </MudButton>
                     </MudTooltip>
 
-                    <MudTooltip Text="Toggle Provinces" Placement="Placement.Right">
+                    <MudTooltip Text="@(showProvince ? "Provinces: ON" : "Provinces: OFF")" Placement="Placement.Right">
                         <MudButton OnClick="@ToggleProvince"
                                    Variant="Variant.Filled"
                                    Color="@(showProvince ? Color.Info : Color.Default)"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <img src="/gfx/hud/wndmap/btns/realm.png" alt="Provinces" style="width: 24px; height: 24px; @(showProvince ? "" : "opacity: 0.5;")" />
+                                   Class="@($"overlay-toggle-btn {(showProvince ? "active accent-info" : "")}")">
+                            <img src="/gfx/hud/wndmap/btns/realm.png" alt="Provinces" class="overlay-toggle-img" />
                         </MudButton>
                     </MudTooltip>
 
-                    <MudTooltip Text="Toggle Thingwall Highlighting" Placement="Placement.Right">
+                    <MudTooltip Text="@(showThingwallHighlight ? "Thingwall Highlighting: ON" : "Thingwall Highlighting: OFF")" Placement="Placement.Right">
                         <MudButton OnClick="@ToggleThingwallHighlight"
                                    Variant="Variant.Filled"
                                    Color="@(showThingwallHighlight ? Color.Info : Color.Default)"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <img src="/gfx/terobjs/mm/thingwall.png" alt="Thingwall"
-                                 style="width: 24px; height: 24px; @(showThingwallHighlight ? "" : "opacity: 0.5;")" />
+                                   Class="@($"overlay-toggle-btn {(showThingwallHighlight ? "active accent-info" : "")}")">
+                            <img src="/gfx/terobjs/mm/thingwall.png" alt="Thingwall" class="overlay-toggle-img" />
                         </MudButton>
                     </MudTooltip>
 
-                    <MudTooltip Text="Toggle Quest Giver Highlighting" Placement="Placement.Right">
+                    <MudTooltip Text="@(showQuestGiverHighlight ? "Quest Giver Highlighting: ON" : "Quest Giver Highlighting: OFF")" Placement="Placement.Right">
                         <MudButton OnClick="@ToggleQuestGiverHighlight"
                                    Variant="Variant.Filled"
                                    Color="@(showQuestGiverHighlight ? Color.Success : Color.Default)"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <img src="/gfx/invobjs/small/bush.png" alt="Quest Givers"
-                                 style="width: 24px; height: 24px; @(showQuestGiverHighlight ? "" : "opacity: 0.5;")" />
+                                   Class="@($"overlay-toggle-btn {(showQuestGiverHighlight ? "active accent-success" : "")}")">
+                            <img src="/gfx/invobjs/small/bush.png" alt="Quest Givers" class="overlay-toggle-img" />
                         </MudButton>
                     </MudTooltip>
 
-                    <MudTooltip Text="Toggle Roads" Placement="Placement.Right">
+                    <MudTooltip Text="@(showRoads ? "Roads: ON" : "Roads: OFF")" Placement="Placement.Right">
                         <MudButton OnClick="@ToggleRoads"
                                    Variant="Variant.Filled"
                                    Color="@(showRoads ? Color.Warning : Color.Default)"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <MudIcon Icon="@Icons.Material.Filled.Timeline"
-                                     Style="@(showRoads ? "" : "opacity: 0.5;")" />
+                                   Class="@($"overlay-toggle-btn {(showRoads ? "active accent-warning" : "")}")">
+                            <MudIcon Icon="@Icons.Material.Filled.Timeline" Size="Size.Small" />
                         </MudButton>
                     </MudTooltip>
 
-                    <MudTooltip Text="Marker Filter Mode (show only highlighted markers)" Placement="Placement.Right">
+                    <MudTooltip Text="@(showMarkerFilterMode ? "Marker Filter Mode: ON (highlighted only)" : "Marker Filter Mode: OFF")" Placement="Placement.Right">
                         <MudButton OnClick="@ToggleMarkerFilterMode"
                                    Variant="Variant.Filled"
                                    Color="@(showMarkerFilterMode ? Color.Warning : Color.Default)"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <MudIcon Icon="@Icons.Material.Filled.FilterAlt"
-                                     Style="@(showMarkerFilterMode ? "" : "opacity: 0.5;")" />
+                                   Class="@($"overlay-toggle-btn {(showMarkerFilterMode ? "active accent-warning" : "")}")">
+                            <MudIcon Icon="@Icons.Material.Filled.FilterAlt" Size="Size.Small" />
                         </MudButton>
                     </MudTooltip>
 
-                    <MudTooltip Text="Toggle Marker Clustering (improves performance with many markers)" Placement="Placement.Right">
+                    <MudTooltip Text="@(showClustering ? "Marker Clustering: ON" : "Marker Clustering: OFF")" Placement="Placement.Right">
                         <MudButton OnClick="@ToggleClustering"
                                    Variant="Variant.Filled"
                                    Color="@(showClustering ? Color.Primary : Color.Default)"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <MudIcon Icon="@Icons.Material.Filled.BubbleChart"
-                                     Style="@(showClustering ? "" : "opacity: 0.5;")" />
+                                   Class="@($"overlay-toggle-btn {(showClustering ? "active accent-primary" : "")}")">
+                            <MudIcon Icon="@Icons.Material.Filled.BubbleChart" Size="Size.Small" />
                         </MudButton>
                     </MudTooltip>
 
@@ -219,30 +214,54 @@
                                    Disabled="@string.IsNullOrEmpty(myCharacterName)"
                                    Variant="Variant.Filled"
                                    Color="@GetFollowMyCharacterButtonColor()"
-                                   Style="min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%;">
-                            <MudIcon Icon="@Icons.Material.Filled.PersonPinCircle" />
+                                   Class="@($"overlay-toggle-btn {(!string.IsNullOrEmpty(myCharacterName) ? "active" : "")}")">
+                            <MudIcon Icon="@Icons.Material.Filled.PersonPinCircle" Size="Size.Small" />
                         </MudButton>
                     </MudTooltip>
                 </div>
 
+                <!-- Road Drawing Mode HUD Banner (floating, top center) -->
+                @if (isDrawingRoad)
+                {
+                    <div class="road-drawing-banner">
+                        <MudPaper Elevation="4" Class="pa-2 px-3">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                <MudIcon Icon="@Icons.Material.Filled.Timeline" Color="Color.Warning" Size="Size.Small" />
+                                <MudText Typo="Typo.body2" Style="font-weight: 600;">Drawing Road</MudText>
+                                <MudText Typo="Typo.caption" Class="ck-text-secondary d-none d-sm-inline">Click map to add waypoints</MudText>
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
+                                           StartIcon="@Icons.Material.Filled.Check"
+                                           OnClick="@HandleFinishRoadFromMenu">
+                                    Finish
+                                </MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                           StartIcon="@Icons.Material.Filled.Close"
+                                           OnClick="@HandleCancelRoadFromMenu">
+                                    Cancel
+                                </MudButton>
+                            </MudStack>
+                        </MudPaper>
+                    </div>
+                }
+
                 <!-- Go to Ping Button (floating) - positioned at top center of map area, only shown when there are active pings -->
-                @if (hasActivePing)
+                @if (hasActivePing && !isDrawingRoad)
                 {
                     <div style="position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 1400;">
                         <MudButton Color="Color.Error"
                                    Variant="Variant.Filled"
                                    StartIcon="@Icons.Material.Filled.LocationSearching"
                                    OnClick="@HandleGoToPing"
-                                   Size="Size.Large">
+                                   Size="Size.Medium">
                             Jump to Latest Ping
                         </MudButton>
                     </div>
                 }
 
-                <!-- Navigation Route Panel (floating, bottom-left) - shown when a route is calculated -->
+                <!-- Navigation Route Panel (floating, bottom-left, clear of overlay rail and version footer) -->
                 @if (currentRoute != null)
                 {
-                    <div style="position: absolute; bottom: 16px; left: 16px; z-index: 1400; max-width: 320px;">
+                    <div style="position: absolute; bottom: 32px; left: 60px; z-index: 1400; max-width: min(320px, calc(100vw - 80px)); max-height: calc(100vh - 140px); overflow-y: auto;">
                         <NavigationPanel IsVisible="true"
                                         Route="@currentRoute"
                                         OnClearRoute="@HandleClearRoute"
@@ -296,10 +315,20 @@
                              OnMapChanged="@HandleMapChanged"
                              OnRequestOverlays="@HandleRequestOverlays"
                              OnRoadDrawingComplete="@HandleRoadDrawingComplete"
-                             OnRoadContextMenu="@HandleRoadContextMenu" />
+                             OnRoadContextMenu="@HandleRoadContextMenu"
+                             OnCreatePing="@HandleCreatePingFromShortcut" />
                 </div>
             </MudMainContent>
         </MudDrawerContainer>
+
+        <!-- Click-away backdrop when any context menu is open -->
+        @if (showContextMenu || showMarkerContextMenu || showCustomMarkerContextMenu || showMapActionMenu || showRoadContextMenu)
+        {
+            <div class="context-menu-backdrop"
+                 @onclick="@HandleMapClick"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu="@HandleMapClick"></div>
+        }
 
         <!-- Tile Context Menu (admin/writer only) -->
         @if (state.Permissions.Contains("admin") || state.Permissions.Contains(Permission.Writer.ToClaimValue()))

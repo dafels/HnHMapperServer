@@ -43,15 +43,41 @@
         }
         else
         {
-            <MudTable T="TenantListDto" Items="@_tenants" Hover="true" Dense="true" OnRowClick="@((args) => NavigateToTenantDetails(args.Item))">
+            <MudTable T="TenantListDto" Items="@FilteredTenants" Hover="true" Dense="true" RowsPerPage="25" OnRowClick="@((args) => NavigateToTenantDetails(args.Item))">
+                <ToolBarContent>
+                    <MudTextField T="string"
+                                  @bind-Value="_searchString"
+                                  Placeholder="Search tenant name or ID..."
+                                  Clearable="true"
+                                  Immediate="true"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  IconSize="Size.Medium"
+                                  Class="mt-0 mr-3"
+                                  Style="max-width: 300px;" />
+                    <MudSelect T="string"
+                               @bind-Value="_statusFilter"
+                               Label="Status"
+                               Dense="true"
+                               Margin="Margin.Dense"
+                               Variant="Variant.Outlined"
+                               Modal="false"
+                               Style="max-width: 150px;">
+                        <MudSelectItem Value="@("All")">All</MudSelectItem>
+                        <MudSelectItem Value="@("Active")">Active</MudSelectItem>
+                        <MudSelectItem Value="@("Suspended")">Suspended</MudSelectItem>
+                    </MudSelect>
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary">@FilteredTenants.Count() of @_tenants.Count tenants</MudText>
+                </ToolBarContent>
                 <HeaderContent>
-                    <MudTh>Tenant ID</MudTh>
-                    <MudTh>Name</MudTh>
-                    <MudTh>Users</MudTh>
-                    <MudTh>Storage</MudTh>
-                    <MudTh>Status</MudTh>
-                    <MudTh>Created</MudTh>
-                    <MudTh>Last Activity</MudTh>
+                    <MudTh><MudTableSortLabel T="TenantListDto" SortBy="@(x => x.Id)">Tenant ID</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantListDto" SortBy="@(x => x.Name)">Name</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantListDto" SortBy="@(x => x.UserCount)">Users</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantListDto" SortBy="@(x => x.CurrentStorageMB)">Storage</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantListDto" SortBy="@(x => x.IsActive)">Status</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantListDto" SortBy="@(x => x.CreatedAt)">Created</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="TenantListDto" SortBy="@(x => x.LastActivityAt ?? DateTime.MinValue)" InitialDirection="SortDirection.Descending">Last Activity</MudTableSortLabel></MudTh>
                     <MudTh>Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -151,6 +177,12 @@
                         </div>
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No tenants match your filter.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                </PagerContent>
             </MudTable>
         }
     </MudStack>
@@ -159,6 +191,18 @@
 @code {
     private List<TenantListDto> _tenants = new();
     private bool _isLoading = true;
+    private string _searchString = string.Empty;
+    private string _statusFilter = "All";
+
+    private IEnumerable<TenantListDto> FilteredTenants => _tenants.Where(t =>
+    {
+        if (_statusFilter == "Active" && !t.IsActive) return false;
+        if (_statusFilter == "Suspended" && t.IsActive) return false;
+        if (string.IsNullOrWhiteSpace(_searchString)) return true;
+        var q = _searchString.Trim();
+        return t.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || t.Id.Contains(q, StringComparison.OrdinalIgnoreCase);
+    });
 
     protected override async Task OnInitializedAsync()
     {

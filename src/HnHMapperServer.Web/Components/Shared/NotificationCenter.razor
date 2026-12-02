@@ -24,17 +24,17 @@
              MaxHeight="500"
              OpenChanged="HandleMenuOpenChanged"
              @ref="_menu">
-        <div style="min-width: 350px; max-height: 500px; overflow-y: auto;">
+        <div style="min-width: min(350px, 90vw); max-width: min(400px, 92vw); max-height: 500px; overflow-y: auto;">
             @if (_notifications == null || _loading)
             {
                 <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
-                <MudText Class="pa-4" Typo="Typo.body2" Color="Color.Secondary">
+                <MudText Class="pa-4 ck-text-secondary" Typo="Typo.body2">
                     Loading notifications...
                 </MudText>
             }
             else if (!_notifications.Any())
             {
-                <MudText Class="pa-4" Typo="Typo.body2" Color="Color.Secondary" Align="Align.Center">
+                <MudText Class="pa-4 ck-text-secondary" Typo="Typo.body2" Align="Align.Center">
                     No notifications
                 </MudText>
             }
@@ -74,7 +74,7 @@
 
                                 @if (!string.IsNullOrEmpty(notification.Message))
                                 {
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1">
+                                    <MudText Typo="Typo.caption" Class="mt-1 ck-text-secondary">
                                         @notification.Message
                                     </MudText>
                                 }
@@ -113,7 +113,7 @@
                                     </div>
                                 }
 
-                                <MudText Typo="Typo.caption" Color="Color.Tertiary" Class="mt-1">
+                                <MudText Typo="Typo.caption" Class="mt-1 ck-text-secondary">
                                     @FormatTimestamp(notification.CreatedAt)
                                 </MudText>
                             </div>
@@ -124,6 +124,9 @@
                                 <MudIconButton Icon="@Icons.Material.Filled.Close"
                                                Size="Size.Small"
                                                Color="Color.Default"
+                                               ClickPropagation="false"
+                                               aria-label="Dismiss notification"
+                                               title="Dismiss"
                                                OnClick="@(async () => { await DismissNotification(notification.Id); })" />
                             }
                         </div>
@@ -369,7 +372,7 @@
             if (data != null)
             {
                 // Navigate to map with marker coordinates in query string
-                Navigation.NavigateTo($"/map?markerId={data.MarkerId}&x={data.X}&y={data.Y}&zoom=0");
+                Navigation.NavigateTo($"/map?markerId={data.MarkerId}&x={(int)Math.Round(data.X)}&y={(int)Math.Round(data.Y)}&z=7");
             }
         }
         catch (Exception ex)
@@ -387,7 +390,7 @@
             var data = System.Text.Json.JsonSerializer.Deserialize<CustomMarkerActionData>(actionData);
             if (data != null)
             {
-                Navigation.NavigateTo($"/map?customMarkerId={data.CustomMarkerId}&x={data.X}&y={data.Y}&zoom=0");
+                Navigation.NavigateTo($"/map?customMarkerId={data.CustomMarkerId}&x={(int)Math.Round(data.X)}&y={(int)Math.Round(data.Y)}&z=7");
             }
         }
         catch (Exception ex)

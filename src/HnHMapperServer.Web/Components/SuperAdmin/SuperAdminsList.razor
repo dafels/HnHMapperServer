@@ -24,15 +24,31 @@
         }
         else
         {
-            <MudTable Items="_superAdmins"
+            <MudTable T="SuperAdminDto"
+                      Items="@FilteredSuperAdmins"
                       Hover="true"
                       Breakpoint="Breakpoint.Sm"
                       Dense="true"
                       Elevation="0"
+                      RowsPerPage="25"
                       Class="mt-2">
+                <ToolBarContent>
+                    <MudTextField T="string"
+                                  @bind-Value="_searchString"
+                                  Placeholder="Search username or email..."
+                                  Clearable="true"
+                                  Immediate="true"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  IconSize="Size.Medium"
+                                  Class="mt-0"
+                                  Style="max-width: 280px;" />
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary">@_superAdmins.Count SuperAdmins</MudText>
+                </ToolBarContent>
                 <HeaderContent>
-                    <MudTh>Username</MudTh>
-                    <MudTh>Email</MudTh>
+                    <MudTh><MudTableSortLabel T="SuperAdminDto" SortBy="@(x => x.Username)">Username</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="SuperAdminDto" SortBy="@(x => x.Email ?? string.Empty)">Email</MudTableSortLabel></MudTh>
                     <MudTh Style="text-align: right;">Actions</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -60,6 +76,12 @@
                         </MudButton>
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="ck-text-secondary pa-4">No SuperAdmins match your search.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+                </PagerContent>
             </MudTable>
 
             <MudStack Row="true" Spacing="2" Class="mt-4">
@@ -85,6 +107,12 @@
     private List<SuperAdminDto> _superAdmins = new();
     private bool _loading = true;
     private string? _currentUserId;
+    private string _searchString = string.Empty;
+
+    private IEnumerable<SuperAdminDto> FilteredSuperAdmins => string.IsNullOrWhiteSpace(_searchString)
+        ? _superAdmins
+        : _superAdmins.Where(a => a.Username.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase)
+                               || (a.Email?.Contains(_searchString.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
 
     protected override async Task OnInitializedAsync()
     {

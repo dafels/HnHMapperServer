@@ -20,6 +20,12 @@ public class AccountOverviewQuery
 
     /// <summary>Only accounts with an approved membership in this tenant.</summary>
     public string? TenantId { get; set; }
+
+    /// <summary>Sort column: "username", "registered", "lastlogin".</summary>
+    public string? SortBy { get; set; }
+
+    /// <summary>Sort descending (default true).</summary>
+    public bool SortDesc { get; set; } = true;
 }
 
 public class AccountMembershipDto
